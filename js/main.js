@@ -8,7 +8,7 @@
     // ============================================
     // CONFIGURATION
     // ============================================
-    var API_BASE_URL = 'https://luvia-place-v2-1.onrender.com';
+    var API_BASE_URL = window.location.origin;
     var sharedState = { dest: '' };
 
     // ============================================
@@ -1017,7 +1017,7 @@ window.closeAllPopoversAndDropdowns = closeAllPopoversAndDropdowns;
         if (isLocalhost) {
             return `http://localhost:${window.location.port || '10000'}`;
         }
-        return 'https://luvia-place-v2-1-plh1.onrender.com';
+        return window.location.origin;
     }
 
     const authModal = document.getElementById('authModalOverlay');
