@@ -13,6 +13,7 @@ VIEWS.search = async (v, mode) => {
   S.mode = mode === 'flight' ? 'flight' : 'hotel'; document.body.classList.remove('has-results');
   if (S.map) { S.map.remove(); S.map = null; } S.markers.clear();
   v.innerHTML = '<div id="map"></div><div class="sp" id="sp"></div><div class="deckwrap"><div class="deckbar" id="deckbar" hidden></div><div class="deck" id="deck" hidden></div></div>';
+  setMapLayout(localStorage.getItem('luvia_map_layout')||'standard');
   renderSP(); initMap();
 };
 
@@ -27,7 +28,9 @@ async function initMap() {
   S.map.addControl(new mapboxgl.NavigationControl({ showCompass: false }), 'bottom-right');
   S.map.on('load', () => { if (S.mode === 'hotel' && S.hotels.length) { drawPins(); drawDeck(); } if (S.mode === 'flight' && S.flights.length) { drawDeck(); drawRoute(); } });
 }
-const pad = () => ({ top: 90, bottom: 340, left: innerWidth > 980 ? 450 : 30, right: 40 });
+const pad = () => document.body.classList.contains('os') ? { top: 38, bottom: 38, left: 36, right: 36 } : ({ top: 90, bottom: 340, left: innerWidth > 980 ? 450 : 30, right: 40 });
+function setMapLayout(mode) { const v=$('#view'); if(!v)return; v.classList.remove('map-wide','map-hidden'); if(mode==='wide')v.classList.add('map-wide'); if(mode==='hidden')v.classList.add('map-hidden'); localStorage.setItem('luvia_map_layout',mode); if(S.map)requestAnimationFrame(()=>S.map.resize()); }
+function mapLayoutControls() { const mode=localStorage.getItem('luvia_map_layout')||'standard'; return '<div class="map-layout-controls" aria-label="Disposition de la carte"><span>Carte</span><button type="button" data-map-layout="standard" class="'+(mode==='standard'?'on':'')+'">Standard</button><button type="button" data-map-layout="wide" class="'+(mode==='wide'?'on':'')+'">Agrandir</button><button type="button" data-map-layout="hidden" class="'+(mode==='hidden'?'on':'')+'">Masquer</button></div>'; }
 async function geocode(q) {
   if (!S.cfg?.mapboxToken || !q) return null;
   try {
@@ -88,7 +91,8 @@ const iataFetcher = async q => { const list = await loadIata(), s = q.toLowerCas
 /* ---------- panneau de recherche ---------- */
 function renderSP() {
   const sp = $('#sp'); if (!sp) return;
-  sp.innerHTML = `<div class="seg" role="tablist"><button data-m="hotel" class="${S.mode === 'hotel' ? 'on' : ''}">${ic('hotel', 17)}Hôtels</button><button data-m="flight" class="${S.mode === 'flight' ? 'on' : ''}">${ic('plane', 17)}Vols</button></div>` + (S.mode === 'hotel' ? hotelForm() : flightForm());
+  sp.innerHTML = mapLayoutControls() + `<div class="seg" role="tablist"><button data-m="hotel" class="${S.mode === 'hotel' ? 'on' : ''}">${ic('hotel', 17)}Hôtels</button><button data-m="flight" class="${S.mode === 'flight' ? 'on' : ''}">${ic('plane', 17)}Vols</button></div>` + (S.mode === 'hotel' ? hotelForm() : flightForm());
+  $$('[data-map-layout]',sp).forEach(b=>b.onclick=()=>{setMapLayout(b.dataset.mapLayout);$$('[data-map-layout]',sp).forEach(x=>x.classList.toggle('on',x===b));});
   $$('.seg button', sp).forEach(b => b.onclick = () => go('search/' + b.dataset.m));
   S.mode === 'hotel' ? wireHotel(sp) : wireFlight(sp);
 }
