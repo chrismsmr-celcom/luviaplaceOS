@@ -23,7 +23,7 @@ router.get('/health',asyncRoute(async(req,res)=>{
  const missing=[];if(!process.env.DATABASE_URL)missing.push('DATABASE_URL');if(!secret||secret.length<32)missing.push('POS_JWT_SECRET');
  if(missing.length)return res.status(503).json({success:false,error:'Configuration manquante : '+missing.join(', ')});
  try{await pool.query('SELECT 1')}catch(e){throw fail(503,'Connexion PostgreSQL impossible. Vérifiez DATABASE_URL et les paramètres de connexion Supabase.')}
- const requiredTables=['organizations','users','customers','suppliers','travel_requests','quotes','quote_items','orders','bookings','payments','invoices','audit_logs','order_items','registration_attempts','password_reset_tokens'];
+ const requiredTables=['organizations','users','customers','suppliers','travel_requests','quotes','quote_items','orders','bookings','payments','invoices','audit_logs','order_items','registration_attempts','password_reset_tokens','password_reset_attempts'];
  const checks=await pool.query(
   "SELECT name, to_regclass('pos.' || quote_ident(name)) IS NOT NULL AS present FROM unnest($1::text[]) AS required(name)",
   [requiredTables]
@@ -79,6 +79,10 @@ router.post('/auth/forgot-password',asyncRoute(async(req,res)=>{
  config();
  const b=req.body||{},email=String(b.email||'').trim().toLowerCase(),slug=String(b.organizationSlug||'').trim().toLowerCase();
  if(!emailOK(email)||!slug)throw fail(400,'Indiquez l’identifiant de l’agence et une adresse e-mail valide.');
+ const ip=req.ip||req.socket.remoteAddress||'unknown';
+ const ipHash=crypto.createHmac('sha256',secret).update(ip).digest('hex');
+ const rate=await pool.query(`INSERT INTO password_reset_attempts(ip_hash,window_started_at,attempts) VALUES($1,now(),1) ON CONFLICT(ip_hash) DO UPDATE SET attempts=CASE WHEN password_reset_attempts.window_started_at<=now()-interval '15 minutes' THEN 1 ELSE password_reset_attempts.attempts+1 END,window_started_at=CASE WHEN password_reset_attempts.window_started_at<=now()-interval '15 minutes' THEN now() ELSE password_reset_attempts.window_started_at END RETURNING attempts`,[ipHash]);
+ if(Number(rate.rows[0].attempts)>5)throw fail(429,'Trop de demandes. Réessayez dans 15 minutes.');
  const host=process.env.SMTP_HOST,from=process.env.SMTP_FROM||process.env.SMTP_USER;
  if(!host||!from)throw fail(503,'La récupération par e-mail n’est pas encore configurée. Contactez le support de Luvia.');
  const q=await pool.query('SELECT u.id,u.email,o.name AS organization_name FROM users u JOIN organizations o ON o.id=u.organization_id WHERE u.email=$1 AND o.slug=$2 AND u.active=true',[email,slug]);
