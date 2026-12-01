@@ -4,7 +4,7 @@ const jwt = require('jsonwebtoken');
 const { Pool } = require('pg');
 const crypto = require('crypto');
 const router = express.Router();
-const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.DATABASE_URL && !process.env.DATABASE_URL.includes('localhost') ? { rejectUnauthorized: false } : false, options: '-c search_path=pos,public', max: 10 });
+const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.DATABASE_URL && !process.env.DATABASE_URL.includes('localhost') ? { rejectUnauthorized: false } : false, options: '-c search_path=pos,public', max: 1, idleTimeoutMillis: 10000, connectionTimeoutMillis: 10000, allowExitOnIdle: true });
 const secret = process.env.POS_JWT_SECRET;
 const asyncRoute = fn => (req,res,next) => Promise.resolve(fn(req,res,next)).catch(next);
 const fail = (status,message) => Object.assign(new Error(message),{status});
@@ -22,7 +22,7 @@ router.get('/health',asyncRoute(async(req,res)=>{
  const missing=[];if(!process.env.DATABASE_URL)missing.push('DATABASE_URL');if(!secret||secret.length<32)missing.push('POS_JWT_SECRET');
  if(missing.length)return res.status(503).json({success:false,error:'Configuration manquante : '+missing.join(', ')});
  try{await pool.query('SELECT 1')}catch(e){throw fail(503,'Connexion PostgreSQL impossible. Vérifiez DATABASE_URL et les paramètres de connexion Supabase.')}
- const requiredTables=['organizations','users','customers','suppliers','travel_requests','quotes','quote_items','orders','bookings','payments','invoices','audit_logs','order_items'];
+ const requiredTables=['organizations','users','customers','suppliers','travel_requests','quotes','quote_items','orders','bookings','payments','invoices','audit_logs','order_items','registration_attempts'];
  const checks=await pool.query(
   "SELECT name, to_regclass('pos.' || quote_ident(name)) IS NOT NULL AS present FROM unnest($1::text[]) AS required(name)",
   [requiredTables]
@@ -40,14 +40,21 @@ router.post('/auth/bootstrap',asyncRoute(async(req,res)=>{
  const result=await tx(async db=>{const count=await db.query('SELECT COUNT(*)::int AS n FROM organizations');if(count.rows[0].n)throw fail(409,'Bootstrap already completed');const o=await db.query('INSERT INTO organizations(name,slug,country_code,default_currency) VALUES($1,$2,$3,$4) RETURNING *',[b.organizationName,b.slug.toLowerCase(),(b.countryCode||'CD').toUpperCase(),(b.currency||'USD').toUpperCase()]);const hash=await bcrypt.hash(b.password,12);const u=await db.query('INSERT INTO users(organization_id,full_name,email,password_hash,role) VALUES($1,$2,$3,$4,$5) RETURNING id,organization_id,full_name,email,role',[o.rows[0].id,b.fullName,b.email.toLowerCase(),hash,'owner']);return {organization:o.rows[0],user:u.rows[0]};});
  res.status(201).json({success:true,...result,token:token(result.user)});
 }));
-const registrationAttempts=new Map();
 router.post('/auth/register',asyncRoute(async(req,res)=>{
  config();
- const ip=req.ip||req.socket.remoteAddress||'unknown',now=Date.now(),prior=registrationAttempts.get(ip)||[];
- const recent=prior.filter(t=>now-t<15*60*1000);
- if(recent.length>=5)throw fail(429,'Trop de tentatives. Réessayez dans 15 minutes.');
- recent.push(now);registrationAttempts.set(ip,recent);
- if(registrationAttempts.size>5000)for(const [key,times] of registrationAttempts)if(!times.some(t=>now-t<15*60*1000))registrationAttempts.delete(key);
+ const ip=req.ip||req.socket.remoteAddress||'unknown';
+ const ipHash=crypto.createHmac('sha256',secret).update(ip).digest('hex');
+ const rate=await pool.query(
+  `INSERT INTO registration_attempts(ip_hash,window_started_at,attempts)
+   VALUES($1,now(),1)
+   ON CONFLICT(ip_hash) DO UPDATE SET
+    attempts=CASE WHEN registration_attempts.window_started_at <= now()-interval '15 minutes' THEN 1 ELSE registration_attempts.attempts+1 END,
+    window_started_at=CASE WHEN registration_attempts.window_started_at <= now()-interval '15 minutes' THEN now() ELSE registration_attempts.window_started_at END
+   RETURNING attempts`,
+  [ipHash]
+ );
+ if(Number(rate.rows[0].attempts)>5)throw fail(429,'Trop de tentatives. Réessayez dans 15 minutes.');
+ if(Number(rate.rows[0].attempts)===1)await pool.query("DELETE FROM registration_attempts WHERE window_started_at < now()-interval '1 day'");
  const b=req.body||{};
  const organizationName=String(b.organizationName||'').trim();
  const slug=String(b.slug||'').trim().toLowerCase();

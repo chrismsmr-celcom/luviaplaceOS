@@ -250,3 +250,14 @@ ALTER TABLE organizations ADD COLUMN IF NOT EXISTS email TEXT;
 ALTER TABLE organizations ADD COLUMN IF NOT EXISTS address TEXT;
 ALTER TABLE organizations ADD COLUMN IF NOT EXISTS website TEXT;
 ALTER TABLE organizations ADD COLUMN IF NOT EXISTS logo_url TEXT;
+
+
+-- Persistent registration throttling for serverless deployments.
+-- Store only a keyed hash of the client IP, never the raw address.
+CREATE TABLE IF NOT EXISTS registration_attempts (
+  ip_hash TEXT PRIMARY KEY,
+  window_started_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0)
+);
+CREATE INDEX IF NOT EXISTS registration_attempts_window_idx
+  ON registration_attempts(window_started_at);
