@@ -7,7 +7,7 @@
     "start": "node server.js",
     "dev": "nodemon server.js",
     "vercel-build": "node scripts/prepare-vercel.js",
-    "test": "node --check server.js && node --check pos/index.js && node --check pos/public/app.js && node --check pos/counter/app.js && node --check scripts/prepare-vercel.js && npm run vercel-build && node -e \"const fs=require('fs'); for (const p of ['public/index.html','public/pos/index.html','public/pos/counter/index.html','public/js/main.js','public/css/hotels-details.css']) if (!fs.existsSync(p)) throw new Error('Missing Vercel asset: '+p)\""
+    "test": "node --check server.js && node --check js/main.js && node --check js/resultats-hebergement.js && node --check js/hotels-details.js && node --check js/currency.js && node --check js/i18n.js && node --check js/language.js && node --check js/translation.js && node --check pos/index.js && node --check pos/public/app.js && node --check pos/counter/app.js && node --check scripts/prepare-vercel.js && npm run vercel-build && node -e \"const fs=require('fs'); for (const p of ['public/index.html','public/pos/index.html','public/pos/counter/index.html','public/js/main.js','public/css/hotels-details.css']) if (!fs.existsSync(p)) throw new Error('Missing Vercel asset: '+p)\""
   },
   "dependencies": {
     "liteapi-node-sdk": "^4.3.2",
