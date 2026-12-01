@@ -19,3 +19,20 @@ npm install
 npm run dev
 npm test
 ```
+
+
+### POS authentication and account recovery
+
+The POS supports agency self-registration and password recovery. Apply the latest `pos/schema.sql` in the Supabase SQL Editor before deploying so the `password_reset_tokens` table exists. The API health check reports an incomplete POS schema if this migration has not been applied.
+
+Configure these Vercel environment variables to enable password-reset emails:
+
+- `SMTP_HOST`
+- `SMTP_PORT` (usually `587`)
+- `SMTP_SECURE` (`false` for STARTTLS on port 587, `true` for implicit TLS on port 465)
+- `SMTP_USER`
+- `SMTP_PASS`
+- `SMTP_FROM` (verified sender address; defaults to `SMTP_USER`)
+- `APP_URL` (public base URL of the deployed app, e.g. `https://your-domain.example`)
+
+Password reset links are single-use, expire after one hour, and only a SHA-256 hash of each token is stored. If SMTP is not configured, the recovery endpoint returns a configuration error rather than pretending an email was sent.
