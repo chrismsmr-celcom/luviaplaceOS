@@ -120,10 +120,10 @@ function buildSide(){
     const children = s.items.map(i => {
       const enabled = !!i[2] || i[3]==='mail';
       const action = i[3]==='mail' ? 'data-mail="1"' : i[2] ? `data-to="${i[2]}"` : 'disabled aria-disabled="true"';
-      return `<button class="sb-s" data-nav-id="${i[0]}" ${action} title="${enabled?'': 'Fonctionnalité non disponible dans cette version'}">${i[1]}${!enabled?'<small>À venir</small>':''}</button>`;
+      return `<button class="sb-s" data-nav-id="${i[0]}" ${action} title="${enabled?'': 'Fonctionnalité non disponible dans cette version'}">${i[3]==='plus'?ic('plus',13):''}${i[1]}${!enabled?'<small>À venir</small>':''}</button>`;
     }).join('');
     return `<section class="sb-section ${active?'open':''}" data-section="${s.id}">
-      <button class="sb-i sb-section-toggle" type="button" data-grp aria-expanded="${active?'true':'false'}">
+      <button class="sb-i sb-section-toggle" type="button" data-grp title="${s.title}" aria-label="${s.title}" aria-expanded="${active?'true':'false'}">
         ${ic(s.icon,18)}<span>${s.title}</span>${ic('down',14)}
       </button><div class="sb-sub"><p>${s.hint}</p>${children}</div>
     </section>`;
