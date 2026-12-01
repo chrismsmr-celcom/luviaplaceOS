@@ -19,12 +19,12 @@
 
 const express = require("express");
 const app = express();
+app.set('trust proxy', 1);
 const path = require("path");
 const cors = require("cors");
 const liteApi = require("liteapi-node-sdk");
 require("dotenv").config();
 const nodemailer = require('nodemailer');
-const paymentStore = new Map();
 
 // ============================================================
 // CONFIGURATION
@@ -35,11 +35,12 @@ const DEEPSEEK_API_KEY = process.env.DEEPSEEK_API_KEY;
 const LITEAPI_BASE_URL = "https://api.liteapi.travel/v3.0";
 
 const ALLOWED_ORIGINS = [
-  'https://luvia-place-v2-1.onrender.com',
-  'https://luvia-place-v2-1-plh1.onrender.com',
+  process.env.APP_URL,
+  process.env.VERCEL_PROJECT_PRODUCTION_URL && `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`,
+  process.env.VERCEL_URL && `https://${process.env.VERCEL_URL}`,
   'http://localhost:3000',
   'http://localhost:10000'
-];
+].filter(Boolean);
 // ============================================================
 // EMAIL — NODEMAILER (SMTP LUVIA PLACE)
 // ============================================================
@@ -48,7 +49,7 @@ const ALLOWED_ORIGINS = [
 const SMTP_CONFIG = {
   host: process.env.SMTP_HOST || 'mail.luviaplace.com',
   port: parseInt(process.env.SMTP_PORT) || 465,
-  secure: process.env.SMTP_SECURE === 'true',  // true pour 465, false pour 587
+  secure: process.env.SMTP_SECURE ? process.env.SMTP_SECURE === 'true' : (parseInt(process.env.SMTP_PORT, 10) || 465) === 465,  // true pour 465, false pour 587
   auth: {
     user: process.env.SMTP_USER || 'noreply.booking@luviaplace.com',
     pass: process.env.SMTP_PASS
@@ -2264,33 +2265,14 @@ app.use((err, req, res, next) => {
 // SERVEUR
 // ============================================================
 const port = process.env.PORT || 10000;
-app.listen(port, () => {
-  console.log(`\n🚀 ===== LUVIA PLACE SERVER v3.0 ===== 🚀`);
-  console.log(`📡 http://localhost:${port}`);
-  console.log(`🔑 Prod: ${PROD_API_KEY ? '✅' : '❌'} | Sandbox: ${SANDBOX_API_KEY ? '✅' : '❌'} | DeepSeek: ${DEEPSEEK_API_KEY ? '✅' : '❌'}`);
-  console.log(`\n📋 ENDPOINTS LITEAPI v3.0:`);
-  console.log(`   POST /hotels/rates          → /search-hotels, /search-hotels-stream, /search-rates`);
-  console.log(`   POST /hotels/prebook        → /prebook`);
-  console.log(`   POST /hotels/book           → /book, /api/book-with-payment`);
-  console.log(`   GET  /bookings/:id          → /booking/:id`);
-  console.log(`   PUT  /bookings/:id          → /booking/:id/cancel`);
-  console.log(`   GET  /data/hotel            → /hotel-details`);
-  console.log(`   GET  /data/reviews          → /hotel-reviews`);
-  console.log(`   GET  /data/hotels           → /data/hotels`);
-  console.log(`   GET  /data/places           → /search-places`);
-  console.log(`   GET  /data/cities           → /data/cities`);
-  console.log(`   GET  /data/countries        → /data/countries`);
-  console.log(`   GET  /data/facilities       → /data/facilities`);
-  console.log(`   GET  /data/hotelTypes       → /data/hotel-types`);
-  console.log(`   GET  /data/chains           → /data/chains`);
-  console.log(`   GET  /data/iataCodes        → /data/iata-codes`);
-  console.log(`   GET  /data/languages        → /api/languages`);
-  console.log(`   GET  /data/currencies       → /api/currencies`);
-  console.log(`   POST /data/hotel/highlights → /api/hotel-highlights`);
-  console.log(`   GET  /data/hotel/ask        → /api/ask-hotel`);
-  console.log(`   POST /flights/search        → /search-flights`);
-  console.log(`   POST /flights/verify        → /verify-flight`);
-  console.log(`   POST /flights/prebook       → /prebook-flight`);
-  console.log(`   POST /flights/book          → /book-flight`);
-  console.log(`\n✅ Prêt !\n`);
-});
+
+// Export the Express application for Vercel's Node.js runtime.
+// Keep the listener only for local development and traditional Node hosting.
+if (require.main === module) {
+  app.listen(port, () => {
+    console.log(`LuviaPlace server listening on port ${port}`);
+    console.log(`LiteAPI prod: ${PROD_API_KEY ? 'configured' : 'missing'} | sandbox: ${SANDBOX_API_KEY ? 'configured' : 'missing'}`);
+  });
+}
+
+module.exports = app;
