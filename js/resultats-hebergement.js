@@ -8,7 +8,7 @@
     // ============================================
     // CONFIGURATION
     // ============================================
-    var API_BASE_URL = 'https://luvia-place-v2-1.onrender.com';
+    var API_BASE_URL = window.location.origin;
     var params = new URLSearchParams(window.location.search);
     var allHotels = [];
     var displayedHotels = [];
