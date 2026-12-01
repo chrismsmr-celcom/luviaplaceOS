@@ -27,24 +27,12 @@ Les références fournisseur sont préfixées DEMO- : ne pas les présenter comm
 - Comptoir (`/pos/counter/`) habillé comme la console : même police (IBM Plex Sans), mêmes couleurs, textes plus lisibles, lien « Gestion », connexion partagée avec la console.
 - Numérotation lisible et séquentielle par agence : D-2026-00001 (dossiers), DV-… (devis), F-… (factures). Ré-exécuter `pos/schema.sql`.
 
-
-## Increment 5 — LuviaPlace OS workspace shell
-- Reworked the POS console into the LuviaPlace OS workspace: translucent dark sidebar, grouped navigation, sticky topbar, global in-page search, responsive layouts and reduced-motion support.
-- Added agency workspace modal with editable profile fields (name, country, default currency, contact details, address, website and logo URL).
-- Added team overview, role assignment and protected role updates for Owner/Admin.
-- Added balance overview, invoice list and organization activity history.
-- Added API endpoints for organization profile and audit history, plus a safe-to-rerun schema extension for agency contact fields.
-- Service areas for flights, hotels, experiences, cars, insurance, email, Luvia AI and support are currently navigation placeholders linking to the existing sales counter where relevant; their dedicated workflows remain future work.
-- After deployment, re-run `pos/schema.sql` in Supabase SQL Editor so the organization profile fields exist.
-
-
-## Increment 6 — Operations modules
-
-- Replaced the flight and hotel navigation placeholders with LiteAPI rate-search forms and result cards.
-- Added quote creation from a selected flight or hotel result, with an explicit agency selling price and CRM customer.
-- Added experience, car/transfer and insurance request capture linked to CRM customers.
-- Added a travel-request pipeline with role-gated status changes (Owner/Admin/Manager).
-- Added an email composition handoff to the user's local mail client, an activity-based Luvia AI overview, and a support contact handoff. These are explicitly not presented as a native inbox, generative AI or ticketing system.
-- Connected the top-bar activity shortcut to audit history.
-- Added `npm test` syntax checks and a GitHub Actions workflow for POS JavaScript validation.
-- Documented current provider boundaries: search is not booking, and provider confirmation workflows remain future work.
+## Nouvelle interface (increment 5) — frontend refait
+- Fichiers : `pos/public/` (index.html, styles.css, icons.js, core.js, views.js, search.js). L'ancienne console `app.js` est supprimée ; le comptoir `/pos/counter/` reste disponible.
+- Connexion en deux volets, barre d'outils flottante (Tableau de bord, Recherche, Gestion, Communication, Paramètres) avec menus au survol, interface noir et blanc, carte en couleurs.
+- Recherche hôtels : destination avec suggestions, code pays, nationalité, dates, plusieurs chambres, enfants avec âge de 0 à 17 ans (envoyés à LiteAPI sous forme de tableau d'âges). Marqueurs de prix sur la carte, carrousel de résultats, fiche détail (photos, avis, équipements, tarifs, conditions d'annulation).
+- Recherche vols (docs LiteAPI : tableau `legs`, enfants 2-11 ans et bébés 0-1 an avec âges, classe, directs, remboursables, 11 mois maximum) : aller-retour, aller simple, multi-villes.
+- Dossier en cours : ajout des offres, choix du client, prix de vente modifiable (marge), création du dossier.
+- **À configurer :** variable `MAPBOX_TOKEN` (jeton public Mapbox `pk.…`, à restreindre à votre domaine dans le compte Mapbox). Sans jeton, la recherche fonctionne et la carte affiche un message.
+- Correctif backend : `/search-hotels-stream` (site B2C) envoie désormais les enfants comme tableau d'âges, format attendu par LiteAPI.
+- Les rubriques Assurance, Visa, Voiture, Expériences, Drive, Luvia AI, Support et Mail sont affichées « Bientôt » : elles ne sont pas encore développées.

@@ -434,9 +434,9 @@ app.get("/search-hotels", async (req, res) => {
     // --- Occupancies ---
     const occupancies = [{
       adults: parseInt(adults, 10) || 2,
+      // LiteAPI attend children = tableau des âges (ex. [5, 8]), pas un nombre.
       ...(children && parseInt(children) > 0 ? {
-        children: parseInt(children),
-        ages: childrenAges ? childrenAges.split(',').map(a => parseInt(a.trim())) : Array(parseInt(children)).fill(5)
+        children: childrenAges ? childrenAges.split(',').map(a => parseInt(a.trim())).filter(n => n >= 0 && n <= 17) : Array(parseInt(children)).fill(5)
       } : {})
     }];
 
@@ -610,9 +610,9 @@ app.get("/search-hotels-stream", async (req, res) => {
 
     const occupancies = [{
       adults: parseInt(adults, 10) || 2,
+      // LiteAPI attend children = tableau des âges (ex. [5, 8]), pas un nombre.
       ...(children && parseInt(children) > 0 ? {
-        children: parseInt(children),
-        ages: childrenAges ? childrenAges.split(',').map(a => parseInt(a.trim())) : Array(parseInt(children)).fill(5)
+        children: childrenAges ? childrenAges.split(',').map(a => parseInt(a.trim())).filter(n => n >= 0 && n <= 17) : Array(parseInt(children)).fill(5)
       } : {})
     }];
 
@@ -722,9 +722,9 @@ app.get("/search-rates", async (req, res) => {
   try {
     const occupancies = [{
       adults: parseInt(adults, 10) || 2,
+      // LiteAPI attend children = tableau des âges (ex. [5, 8]), pas un nombre.
       ...(children && parseInt(children) > 0 ? {
-        children: parseInt(children),
-        ages: childrenAges ? childrenAges.split(',').map(a => parseInt(a.trim())) : Array(parseInt(children)).fill(5)
+        children: childrenAges ? childrenAges.split(',').map(a => parseInt(a.trim())).filter(n => n >= 0 && n <= 17) : Array(parseInt(children)).fill(5)
       } : {})
     }];
 

@@ -1,88 +1,51 @@
 <!doctype html>
 <html lang="fr">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>LuviaPlace OS — Agency workspace</title>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Luvia POS</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/pos/styles.css"><link rel="manifest" href="/pos/manifest.webmanifest"><link rel="icon" type="image/svg+xml" href="/pos/icon.svg"><link rel="apple-touch-icon" href="/pos/icon-192.png"><meta name="theme-color" content="#101d35">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Instrument+Serif&display=swap" rel="stylesheet">
+<link href="https://api.mapbox.com/mapbox-gl-js/v3.8.0/mapbox-gl.css" rel="stylesheet">
+<link rel="stylesheet" href="/pos/styles.css">
+<link rel="manifest" href="/pos/manifest.webmanifest"><link rel="icon" type="image/svg+xml" href="/pos/icon.svg"><link rel="apple-touch-icon" href="/pos/icon-192.png"><meta name="theme-color" content="#0a0a0a">
 </head>
 <body>
-<main id="auth" class="auth">
-  <form id="login" class="auth-box">
-    <img class="mark" src="/pos/icon.svg" alt="" width="54" height="54"><span class="eyebrow">AGENCY OPERATING SYSTEM</span><h1>LuviaPlace <em>OS</em></h1>
-    <p>Connectez-vous à l'espace de travail de votre agence.</p>
-    <label>Identifiant de l'agence<input name="organizationSlug" autocomplete="organization" placeholder="mon-agence" required></label>
-    <label>Adresse e-mail<input name="email" type="email" autocomplete="username" placeholder="vous@agence.com" required></label>
-    <label>Mot de passe<input name="password" type="password" autocomplete="current-password" required></label>
-    <button class="btn primary">Accéder à mon espace <span>→</span></button>
-    <p id="auth-error" class="error" role="alert"></p>
-    <p class="hint">Pas encore d'espace ? <button type="button" class="auth-link" id="show-register">Créer mon agence</button></p>
-  </form>
-
-  <form id="register" class="auth-box" hidden>
-    <img class="mark" src="/pos/icon.svg" alt="" width="54" height="54"><span class="eyebrow">CRÉATION D’ESPACE</span><h1>Créer votre agence</h1>
-    <label>Nom de l’agence<input name="organizationName" id="register-org" maxlength="120" required></label>
-    <label>Identifiant agence<input name="slug" id="register-slug" maxlength="60" pattern="[a-z0-9]+(-[a-z0-9]+)*" required><small class="hint">Lettres minuscules, chiffres et tirets.</small></label>
-    <label>Votre nom complet<input name="fullName" maxlength="120" required></label>
-    <label>E-mail professionnel<input name="email" type="email" required></label>
-    <label>Mot de passe<input name="password" type="password" minlength="12" maxlength="128" required><small class="hint">12 caractères minimum.</small></label>
-    <div class="auth-register-grid"><label>Pays<select name="countryCode"><option value="CD">RDC</option><option value="CG">Congo</option><option value="AO">Angola</option><option value="ZM">Zambie</option><option value="FR">France</option><option value="BE">Belgique</option><option value="US">États-Unis</option></select></label><label>Devise<select name="currency"><option>USD</option><option>CDF</option><option>EUR</option></select></label></div>
-    <button class="btn primary">Créer mon espace</button><p id="register-error" class="error" role="alert"></p><p class="hint">Vous avez déjà un espace ? <button type="button" class="auth-link" id="show-login">Se connecter</button></p>
-  </form>
-</main>
+<section id="auth" class="auth">
+  <div class="auth-left">
+    <header class="pill-nav"><img src="/pos/icon.svg" alt="" width="28" height="28"><b>Luvia</b><span>POS</span><nav><a href="#" data-soon>Fonctionnalités</a><a href="#" data-soon>Aide</a></nav></header>
+    <div class="auth-main">
+      <h1>Toute votre agence,<br>au même endroit.</h1>
+      <p class="lede">Recherche de vols et d'hôtels, dossiers clients, devis, paiements et suivi des réservations.</p>
+      <form id="login" novalidate>
+        <label>Identifiant de l'agence<input name="organizationSlug" autocomplete="organization" required></label>
+        <label>Adresse e-mail<input name="email" type="email" autocomplete="username" required></label>
+        <label>Mot de passe<input name="password" type="password" autocomplete="current-password" required></label>
+        <button class="btn solid big" id="login-btn"><span>Se connecter</span></button>
+        <p id="auth-error" class="error" role="alert"></p>
+        <p class="hint">Pas encore d'espace ? <a href="/pos/counter/">Créer mon agence</a></p>
+      </form>
+    </div>
+  </div>
+  <div class="auth-art" aria-hidden="true">
+    <div class="glass">
+      <small>Aperçu d'un dossier</small>
+      <b>D-2026-00042 · Sarah Mbuyi</b>
+      <p>Kinshasa → Bruxelles · 2 adultes, 1 enfant de 7 ans<br>Hôtel 4 nuits · paiement en 2 tranches</p>
+      <div class="chips"><span>Confirmé</span><span>Solde 0 $</span><span>Facture F-2026-00018</span></div>
+    </div>
+  </div>
+</section>
 <div id="app" class="app" hidden>
-  <aside class="rail" id="main-rail" aria-label="Navigation principale">
-    <a class="brand" href="#/dashboard"><img src="/pos/icon.svg" alt="" width="36" height="36"><span><b>LuviaPlace</b><small>OPERATING SYSTEM</small></span></a>
-    <button id="workspace-trigger" class="workspace-switch"><span class="workspace-avatar">A</span><span class="workspace-meta"><b id="org">Mon agence</b><small>Workspace</small></span><span class="switch-chevron">⌄</span></button>
-    <a href="#/sales" class="sell"><span>＋</span> Nouvelle vente</a>
-    <div class="nav-label">WORKSPACE</div>
-    <a data-p="dashboard" href="#/dashboard"><i>◫</i> Dashboard</a>
-    <a data-p="flights" href="#/flights"><i>✈</i> Vols</a>
-    <a data-p="hotels" href="#/hotels"><i>⌂</i> Hôtels</a>
-    <a data-p="experiences" href="#/experiences"><i>✧</i> Expériences</a>
-    <a data-p="cars" href="#/cars"><i>▣</i> Voitures</a>
-    <a data-p="insurance" href="#/insurance"><i>◇</i> Assurances</a>
-    <div class="nav-label">MANAGEMENT</div>
-    <a data-p="dossiers" href="#/dossiers"><i>▤</i> Dossiers</a>
-    <a data-p="devis" href="#/devis"><i>▧</i> Devis</a>
-    <a data-p="requests" href="#/requests"><i>◷</i> Demandes</a>
-    <a data-p="clients" href="#/clients"><i>♙</i> CRM / Clients</a>
-    <a data-p="balance" href="#/balance"><i>◉</i> Balance & factures</a>
-    <a data-p="history" href="#/history"><i>◷</i> Historique</a>
-    <div class="nav-label">COMMUNICATION</div>
-    <a data-p="email" href="#/email"><i>✉</i> Email</a>
-    <a data-p="luvia-ai" href="#/luvia-ai" class="ai-link"><i>✦</i> Luvia AI <span class="new-tag">AI</span></a>
-    <div class="nav-spacer"></div>
-    <a data-p="support" href="#/support"><i>?</i> Support</a>
-    <button id="workspace-settings" class="nav-button"><i>⚙</i> Settings</button>
-    <div class="sidebar-user"><span class="user-avatar" id="user-avatar">U</span><span><b id="user"></b><small id="user-role"></small></span><button id="logout" aria-label="Déconnexion" title="Déconnexion">↗</button></div>
-  </aside>
-  <main class="main">
-    <header class="topbar">
-      <div class="topbar-leading"><button class="icon-button" id="toggle-left-rail" aria-label="Rétracter la navigation" title="Rétracter la navigation">☰</button><div class="mobile-brand"><img src="/pos/icon.svg" width="30" height="30" alt=""><b>LuviaPlace OS</b></div></div>
-      <div class="topbar-context"><span>Workspace</span><b id="top-context">Dashboard</b></div>
-      <div class="topbar-actions">
-        <label class="global-search"><span>⌕</span><input id="global-search" type="search" placeholder="Rechercher dans cet espace…" aria-label="Recherche globale"><kbd>⌘ K</kbd></label>
-        <button class="icon-button" id="toggle-right-rail" aria-label="Afficher les outils" title="Afficher les outils">▤</button>
-        <button class="icon-button" id="feedback" title="Envoyer un feedback" aria-label="Feedback">♡</button>
-        <button class="icon-button notification" id="notifications" title="Voir l’activité" aria-label="Voir l’activité">♧</button>
-        <span class="top-user" id="top-user">U</span>
-      </div>
-    </header>
-    <section class="page-wrap">
-      <div class="page-heading"><div><span class="eyebrow" id="page-kicker">OVERVIEW</span><h1 id="title">Dashboard</h1><p id="page-subtitle">La vue d'ensemble de votre agence.</p></div><div id="page-actions"></div></div>
-      <div id="view"></div>
-    </section>
-  </main>
-  <aside id="utility-rail" class="utility-rail" aria-label="Outils contextuels"><div class="utility-head"><div><span class="eyebrow">QUICK ACCESS</span><h2>Votre espace</h2></div><button class="utility-close" id="close-right-rail" aria-label="Fermer le panneau">×</button></div><section class="utility-section"><div class="utility-section-head"><h3>Recherches récentes</h3><button id="clear-search-history" class="utility-link">Effacer</button></div><div id="recent-searches" class="recent-searches"><p class="utility-empty">Vos recherches apparaîtront ici.</p></div></section><section class="utility-section"><div class="utility-section-head"><h3>Calendrier</h3><div class="calendar-controls"><button id="calendar-prev" aria-label="Mois précédent">‹</button><span id="calendar-month"></span><button id="calendar-next" aria-label="Mois suivant">›</button></div></div><div id="mini-calendar" class="mini-calendar"></div><div id="calendar-day-events" class="calendar-day-events"></div></section><section class="utility-section"><div class="utility-section-head"><h3>Carte</h3><span class="utility-muted">Explorer</span></div><button id="open-map" class="map-preview"><span class="map-preview-art"><i></i><i></i><i></i><b>⌖</b></span><span><strong>Ouvrir la carte</strong><small>Afficher en grand format</small></span><span class="map-arrow">↗</span></button></section><div class="utility-foot">Les outils restent accessibles pendant votre travail.</div></aside>
-  <aside id="panel" class="panel" hidden aria-label="Détail du dossier"></aside>
+  <header class="topbar"><div class="who"><img src="/pos/icon.svg" alt="" width="30" height="30"><div><b id="org"></b><span id="user"></span></div></div>
+    <button class="cartbtn" id="cartbtn" aria-label="Ouvrir le dossier en cours"></button></header>
+  <main id="view" class="view"></main>
+  <nav class="dock" id="dock" aria-label="Navigation principale"></nav>
+  <div id="pop" class="pop" role="menu" hidden></div>
+  <aside id="panel" class="panel" hidden></aside>
+  <aside id="cartpanel" class="panel cartpanel" hidden></aside>
 </div>
-<dialog id="dlg"></dialog>
-<dialog id="workspace-dialog" class="workspace-dialog"></dialog>
-<dialog id="feedback-dialog" class="feedback-dialog"></dialog>
-<dialog id="map-dialog" class="map-dialog"><div class="map-dialog-head"><div><span class="eyebrow">EXPLORATION</span><h2>Carte des destinations</h2><p id="map-destination-label">Destination sélectionnée depuis vos recherches.</p></div><button class="icon-button" id="close-map" aria-label="Fermer la carte">×</button></div><iframe id="workspace-map-frame" title="Carte OpenStreetMap" src="https://www.openstreetmap.org/export/embed.html?query=Kinshasa" loading="lazy"></iframe><div class="map-dialog-foot"><span>Vue initiale : Kinshasa</span><a href="https://www.openstreetmap.org/#map=12/-4.325/15.322" target="_blank" rel="noopener">Ouvrir OpenStreetMap ↗</a></div></dialog>
-<div id="toast" role="status"></div>
-<script src="/pos/app.js"></script>
+<dialog id="dlg"></dialog><div id="toast" role="status"></div>
+<script src="https://api.mapbox.com/mapbox-gl-js/v3.8.0/mapbox-gl.js"></script>
+<script src="/pos/icons.js"></script><script src="/pos/core.js"></script><script src="/pos/views.js"></script><script src="/pos/search.js"></script>
 </body>
 </html>
