@@ -3,6 +3,7 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { Pool } = require('pg');
 const crypto = require('crypto');
+const nodemailer = require('nodemailer');
 const router = express.Router();
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.DATABASE_URL && !process.env.DATABASE_URL.includes('localhost') ? { rejectUnauthorized: false } : false, options: '-c search_path=pos,public', max: 1, idleTimeoutMillis: 10000, connectionTimeoutMillis: 10000, allowExitOnIdle: true });
 const secret = process.env.POS_JWT_SECRET;
@@ -22,7 +23,7 @@ router.get('/health',asyncRoute(async(req,res)=>{
  const missing=[];if(!process.env.DATABASE_URL)missing.push('DATABASE_URL');if(!secret||secret.length<32)missing.push('POS_JWT_SECRET');
  if(missing.length)return res.status(503).json({success:false,error:'Configuration manquante : '+missing.join(', ')});
  try{await pool.query('SELECT 1')}catch(e){throw fail(503,'Connexion PostgreSQL impossible. Vérifiez DATABASE_URL et les paramètres de connexion Supabase.')}
- const requiredTables=['organizations','users','customers','suppliers','travel_requests','quotes','quote_items','orders','bookings','payments','invoices','audit_logs','order_items','registration_attempts'];
+ const requiredTables=['organizations','users','customers','suppliers','travel_requests','quotes','quote_items','orders','bookings','payments','invoices','audit_logs','order_items','registration_attempts','password_reset_tokens'];
  const checks=await pool.query(
   "SELECT name, to_regclass('pos.' || quote_ident(name)) IS NOT NULL AS present FROM unnest($1::text[]) AS required(name)",
   [requiredTables]
@@ -73,6 +74,40 @@ router.post('/auth/register',asyncRoute(async(req,res)=>{
   return {organization:o.rows[0],user:{...u.rows[0],organization_name:o.rows[0].name,organization_slug:o.rows[0].slug}};
  }).catch(e=>{if(e.code==='23505')throw fail(409,'Cet identifiant agence ou cet e-mail existe déjà.');throw e;});
  res.status(201).json({success:true,...result,token:token(result.user)});
+}));
+router.post('/auth/forgot-password',asyncRoute(async(req,res)=>{
+ config();
+ const b=req.body||{},email=String(b.email||'').trim().toLowerCase(),slug=String(b.organizationSlug||'').trim().toLowerCase();
+ if(!emailOK(email)||!slug)throw fail(400,'Indiquez l’identifiant de l’agence et une adresse e-mail valide.');
+ const host=process.env.SMTP_HOST,from=process.env.SMTP_FROM||process.env.SMTP_USER;
+ if(!host||!from)throw fail(503,'La récupération par e-mail n’est pas encore configurée. Contactez le support de Luvia.');
+ const q=await pool.query('SELECT u.id,u.email,o.name AS organization_name FROM users u JOIN organizations o ON o.id=u.organization_id WHERE u.email=$1 AND o.slug=$2 AND u.active=true',[email,slug]);
+ if(q.rowCount){
+  const raw=crypto.randomBytes(32).toString('base64url'),hash=crypto.createHash('sha256').update(raw).digest('hex');
+  await pool.query('DELETE FROM password_reset_tokens WHERE user_id=$1 OR expires_at<now()',[q.rows[0].id]);
+  await pool.query('INSERT INTO password_reset_tokens(user_id,token_hash,expires_at) VALUES($1,$2,now()+interval \'1 hour\')',[q.rows[0].id,hash]);
+  const base=(process.env.APP_URL?process.env.APP_URL.replace(/\/$/,''):process.env.VERCEL_URL?'https://'+process.env.VERCEL_URL:req.headers.origin||'').replace(/\/$/,'');
+  if(!base)throw fail(503,'APP_URL doit être configurée pour envoyer les liens de récupération.');
+  const link=base+'/pos/?reset='+encodeURIComponent(raw);
+  const transport=nodemailer.createTransport({host,port:Number(process.env.SMTP_PORT||587),secure:String(process.env.SMTP_SECURE||'false')==='true',auth:process.env.SMTP_USER?{user:process.env.SMTP_USER,pass:process.env.SMTP_PASS}:undefined});
+  await transport.sendMail({from,to:email,subject:'Réinitialiser votre mot de passe LuviaPlace OS',text:'Une demande de réinitialisation a été effectuée pour '+q.rows[0].organization_name+'. Ouvrez ce lien dans l’heure : '+link+'\n\nSi vous n’êtes pas à l’origine de cette demande, ignorez cet e-mail.',html:'<p>Une demande de réinitialisation a été effectuée pour <strong>'+String(q.rows[0].organization_name).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))+'</strong>.</p><p><a href="'+link+'">Choisir un nouveau mot de passe</a></p><p>Ce lien expire dans une heure. Si vous n’êtes pas à l’origine de cette demande, ignorez cet e-mail.</p>'});
+ }
+ res.json({success:true,message:'Si les informations correspondent à un compte actif, un lien de réinitialisation vient d’être envoyé.'});
+}));
+router.post('/auth/reset-password',asyncRoute(async(req,res)=>{
+ config();
+ const b=req.body||{};
+ if(typeof b.token!=='string'||b.token.length<30||typeof b.password!=='string'||b.password.length<12||b.password.length>128)throw fail(400,'Lien invalide ou mot de passe trop court (12 caractères minimum).');
+ const hash=crypto.createHash('sha256').update(b.token).digest('hex');
+ const result=await tx(async db=>{
+  const q=await db.query('SELECT t.id,t.user_id FROM password_reset_tokens t JOIN users u ON u.id=t.user_id WHERE t.token_hash=$1 AND t.used_at IS NULL AND t.expires_at>now() AND u.active=true FOR UPDATE OF t',[hash]);
+  if(!q.rowCount)throw fail(400,'Ce lien est invalide ou a expiré. Demandez un nouveau lien.');
+  const passwordHash=await bcrypt.hash(b.password,12);
+  await db.query('UPDATE users SET password_hash=$1 WHERE id=$2',[passwordHash,q.rows[0].user_id]);
+  await db.query('UPDATE password_reset_tokens SET used_at=now() WHERE user_id=$1 AND used_at IS NULL',[q.rows[0].user_id]);
+  return true;
+ });
+ res.json({success:true});
 }));
 router.post('/auth/login',asyncRoute(async(req,res)=>{config();const b=req.body||{};if(!emailOK(b.email)||!b.password||!b.organizationSlug)throw fail(400,'organizationSlug, email and password required');const q=await pool.query('SELECT u.*,o.name AS organization_name,o.slug AS organization_slug FROM users u JOIN organizations o ON o.id=u.organization_id WHERE u.email=$1 AND o.slug=$2',[b.email.toLowerCase(),b.organizationSlug.toLowerCase()]);const u=q.rows[0];if(!u||!u.active||!(await bcrypt.compare(b.password,u.password_hash)))throw fail(401,'Invalid credentials');delete u.password_hash;res.json({success:true,user:u,token:token(u)});}));
 // Jeton public Mapbox (pk.*) : conçu pour être exposé au navigateur. Restreignez-le à votre domaine dans le compte Mapbox.
