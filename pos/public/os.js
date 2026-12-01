@@ -189,7 +189,7 @@ VIEWS.historique = async (v, id) => {
 const classicDashboard = VIEWS.dashboard;
 VIEWS.dashboard = (v, ...a) => MODE === 'os' ? osDashboard(v) : classicDashboard(v, ...a);
 
-const SVC_COL = { flight: '#2f6bff', hotel: '#7b8aa6', tour: '#34b27b', visa: '#f59e0b', transfer: '#f7c948', other: '#c3cad6' };
+const SVC_COL = { flight: '#334155', hotel: '#475569', tour: '#64748b', visa: '#94a3b8', transfer: '#cbd5e1', other: '#e2e8f0' };
 const ST_CLS = { pending: 'amber', confirmed: 'green', in_progress: 'blue', completed: 'green', cancelled: 'gray', refunded: 'gray', on_request: 'amber', ticketed: 'green', failed: 'gray' };
 const stp = (map, k) => `<span class="st ${ST_CLS[k] || 'gray'}">${esc(Array.isArray(map[k]) ? map[k][0] : (map[k] || k))}</span>`;
 const initials = r => esc(((r.first_name || ' ')[0] + (r.last_name || ' ')[0]).trim().toUpperCase() || '?');
@@ -198,10 +198,10 @@ let sparkId = 0;
 function spark(a) {
   const W = 96, H = 38, mx = Math.max(...a, 1), n = a.length, g = 'sg' + (++sparkId);
   const d = a.map((v, i) => (i ? 'L' : 'M') + (n > 1 ? i * W / (n - 1) : W / 2).toFixed(1) + ' ' + (H - 4 - (H - 8) * v / mx).toFixed(1)).join('');
-  return `<svg class="spk" viewBox="0 0 ${W} ${H}" aria-hidden="true"><defs><linearGradient id="${g}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2563eb" stop-opacity=".22"/><stop offset="1" stop-color="#2563eb" stop-opacity="0"/></linearGradient></defs><path d="${d}L${W} ${H}L0 ${H}Z" fill="url(#${g})"/><path d="${d}" fill="none" stroke="#2563eb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  return `<svg class="spk" viewBox="0 0 ${W} ${H}" aria-hidden="true"><defs><linearGradient id="${g}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#64748b" stop-opacity=".22"/><stop offset="1" stop-color="#2563eb" stop-opacity="0"/></linearGradient></defs><path d="${d}L${W} ${H}L0 ${H}Z" fill="url(#${g})"/><path d="${d}" fill="none" stroke="#475569" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 }
 const delta = (a, b) => { const d = b ? Math.round((a - b) / b * 100) : null; return d === null ? '<small class="dl">—</small>' : `<small class="dl ${d >= 0 ? 'up' : 'dn'}">${d >= 0 ? '↑' : '↓'} ${Math.abs(d)} %</small>`; };
-const kpi = (icon, label, val, sub, a) => `<div class="card kpi c3"><span class="kico">${ic(icon, 22)}</span><div><b>${val}</b><span>${label}</span>${sub}</div>${a ? spark(a) : ''}</div>`;
+const kpi = (icon, label, val, sub) => `<div class="card kpi c3"><span class="kico">${ic(icon, 22)}</span><div><b>${val}</b><span>${label}</span>${sub}</div></div>`;
 
 function lineChart(vals, labels) {
   const W = 640, H = 240, L = 34, R = 14, T = 18, B = 28, n = vals.length, mx = Math.max(3, ...vals);
