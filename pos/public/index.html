@@ -37,7 +37,7 @@
           <label>Votre nom complet<input name="fullName" autocomplete="name" placeholder="Prénom et nom" required maxlength="120"></label>
           <label>Adresse e-mail<input name="email" type="email" autocomplete="email" placeholder="vous@agence.com" required></label>
           <label class="span-two">Mot de passe<input name="password" type="password" autocomplete="new-password" minlength="12" placeholder="12 caractères minimum" required><small>Utilisez au moins 12 caractères.</small></label>
-          <input type="hidden" name="countryCode" value="CD"><input type="hidden" name="currency" value="USD">
+          <label>Pays de l’agence<select name="countryCode"><option value="CD" selected>République démocratique du Congo</option><option value="CG">Congo</option><option value="RW">Rwanda</option><option value="ZM">Zambie</option><option value="AO">Angola</option><option value="FR">France</option><option value="BE">Belgique</option><option value="US">États-Unis</option></select></label><label>Devise principale<select name="currency"><option value="USD" selected>USD — Dollar américain</option><option value="CDF">CDF — Franc congolais</option><option value="EUR">EUR — Euro</option><option value="GBP">GBP — Livre sterling</option></select></label>
           <button class="auth-submit span-two" id="register-btn"><span>Créer mon espace</span><span aria-hidden="true">↗</span></button>
           <p id="register-error" class="auth-message span-two" role="alert"></p>
         </form>
