@@ -66,7 +66,7 @@ $('#show-forgot').onclick=()=>{ $('#forgot-message').textContent=''; showAuthPan
 $('#back-to-login').onclick=()=>showAuthPanel('login');
 $('#register [name="organizationName"]').addEventListener('input',e=>{
  const slug=$('#register [name="slug"]'); if(slug.dataset.edited) return;
- slug.value=e.target.value.normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,60);
+ slug.value=e.target.value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,60);
 });
 $('#register [name="slug"]').addEventListener('input',e=>{e.target.dataset.edited='1';e.target.value=e.target.value.toLowerCase().replace(/[^a-z0-9-]/g,'').replace(/-+/g,'-').replace(/^-|-$/g,'');});
 $('#register').onsubmit=async e=>{
@@ -88,7 +88,7 @@ $('#reset-password').onsubmit=async e=>{
  e.preventDefault(); const b=$('#reset-btn'),msg=$('#reset-message'),data=Object.fromEntries(new FormData(e.target)); msg.textContent='';
  if(data.password!==data.confirmPassword){msg.textContent='Les deux mots de passe ne correspondent pas.';return;}
  b.disabled=true;b.firstElementChild.textContent='Enregistrement…';
- try{await send('/auth/reset-password',{token:resetToken,password:data.password});history.replaceState(null,'',location.pathname);e.target.reset();msg.textContent='Mot de passe modifié. Vous pouvez maintenant vous connecter.';showAuthPanel('login');$('#auth-error').textContent='Votre mot de passe a été mis à jour.';}
+ try{await send('/auth/reset-password',{token:resetToken,password:data.password});history.replaceState(null,'',location.pathname);e.target.reset();showAuthPanel('login');toast('Mot de passe modifié. Connectez-vous avec votre nouveau mot de passe.');}
  catch(x){msg.textContent=x.message;}
  finally{b.disabled=false;b.firstElementChild.textContent='Enregistrer le nouveau mot de passe';}
 };
