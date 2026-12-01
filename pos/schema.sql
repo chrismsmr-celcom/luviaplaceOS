@@ -273,3 +273,12 @@ CREATE TABLE IF NOT EXISTS password_reset_tokens (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS password_reset_user_idx ON password_reset_tokens(user_id, expires_at DESC);
+
+
+-- Rate-limit password recovery emails without storing raw client IP addresses.
+CREATE TABLE IF NOT EXISTS password_reset_attempts (
+  ip_hash TEXT PRIMARY KEY,
+  window_started_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0)
+);
+CREATE INDEX IF NOT EXISTS password_reset_attempts_window_idx ON password_reset_attempts(window_started_at);
