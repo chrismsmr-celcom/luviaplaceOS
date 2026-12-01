@@ -18,6 +18,8 @@ Luvia POS is the B2B travel-agency operations workspace. The API is mounted at `
 
 The POS uses the PostgreSQL `pos` schema and keeps the existing `public` schema untouched. Its registration throttle is persisted in PostgreSQL, so it does not reset when Vercel starts another function instance. The Node PostgreSQL pool is limited to one connection per warm function instance.
 
+The B2C frontend currently uses the existing Supabase project `ukbekfcjfcjcqrpxfpmq` for Google sign-in. Use that same Supabase project for `DATABASE_URL` unless you also update the frontend Supabase URL/key. After choosing the Vercel domain, add it to Supabase **Authentication → URL Configuration → Redirect URLs** (for example, `https://your-project.vercel.app/**`) and set the production Site URL.
+
 ## Vercel environment variables
 
 Required for POS:
