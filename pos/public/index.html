@@ -10,30 +10,77 @@
 <link rel="manifest" href="/pos/manifest.webmanifest"><link rel="icon" type="image/svg+xml" href="/pos/icon.svg"><link rel="apple-touch-icon" href="/pos/icon-192.png"><meta name="theme-color" content="#0a0a0a">
 </head>
 <body>
-<section id="auth" class="auth">
-  <div class="auth-left">
-    <header class="pill-nav"><img src="/pos/icon.svg" alt="" width="28" height="28"><b>Luvia</b><span>POS</span><nav><a href="#" data-soon>Fonctionnalités</a><a href="#" data-soon>Aide</a></nav></header>
-    <div class="auth-main">
-      <h1>Toute votre agence,<br>au même endroit.</h1>
-      <p class="lede">Recherche de vols et d'hôtels, dossiers clients, devis, paiements et suivi des réservations.</p>
-      <form id="login" novalidate>
-        <label>Identifiant de l'agence<input name="organizationSlug" autocomplete="organization" required></label>
-        <label>Adresse e-mail<input name="email" type="email" autocomplete="username" required></label>
-        <label>Mot de passe<input name="password" type="password" autocomplete="current-password" required></label>
-        <button class="btn solid big" id="login-btn"><span>Se connecter</span></button>
-        <p id="auth-error" class="error" role="alert"></p>
-        <p class="hint">Pas encore d'espace ? <a href="/pos/counter/">Créer mon agence</a></p>
-      </form>
+<section id="auth" class="auth-shell">
+  <div class="auth-brand"><a class="brand-lockup" href="/"><img src="/pos/icon.svg" alt="" width="30" height="30"><span>Luvia<span class="brand-muted"> / OS</span></span></a><span class="brand-caption">AGENCY OPERATING SYSTEM</span></div>
+  <div class="auth-layout">
+    <div class="auth-content">
+      <div class="auth-eyebrow"><span class="status-dot"></span> L'ESPACE DE TRAVAIL DES AGENCES</div>
+      <div id="auth-login-panel" class="auth-panel">
+        <h1>Votre agence.<br><em>En mouvement.</em></h1>
+        <p class="auth-lede">Retrouvez vos réservations, clients et opérations dans un espace conçu pour travailler clairement.</p>
+        <form id="login" class="auth-form" novalidate>
+          <label>Identifiant de l'agence<input name="organizationSlug" autocomplete="organization" placeholder="ex. agence-kinshasa" required></label>
+          <label>Adresse e-mail<input name="email" type="email" autocomplete="username" placeholder="vous@agence.com" required></label>
+          <label>Mot de passe<input name="password" type="password" autocomplete="current-password" placeholder="Votre mot de passe" required></label>
+          <div class="auth-inline"><span>Accès sécurisé à votre espace</span><button type="button" class="text-action" id="show-forgot">Mot de passe oublié ?</button></div>
+          <button class="auth-submit" id="login-btn"><span>Se connecter</span><span aria-hidden="true">↗</span></button>
+          <p id="auth-error" class="auth-message" role="alert"></p>
+        </form>
+        <p class="auth-switch">Vous découvrez Luvia ? <button type="button" class="text-action" id="show-register">Créer un espace agence</button></p>
+      </div>
+      <div id="auth-register-panel" class="auth-panel" hidden>
+        <h1>Construisez votre<br><em>espace agence.</em></h1>
+        <p class="auth-lede">Quelques informations pour démarrer. Vous pourrez compléter votre profil depuis les paramètres.</p>
+        <form id="register" class="auth-form auth-form-grid" novalidate>
+          <label>Nom de l'agence<input name="organizationName" autocomplete="organization" placeholder="Ex. Luvia Travel" required maxlength="120"></label>
+          <label>Identifiant de l'agence<input name="slug" placeholder="luvia-travel" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" required maxlength="60"><small>Utilisé pour vous connecter, sans espace ni accent.</small></label>
+          <label>Votre nom complet<input name="fullName" autocomplete="name" placeholder="Prénom et nom" required maxlength="120"></label>
+          <label>Adresse e-mail<input name="email" type="email" autocomplete="email" placeholder="vous@agence.com" required></label>
+          <label class="span-two">Mot de passe<input name="password" type="password" autocomplete="new-password" minlength="12" placeholder="12 caractères minimum" required><small>Utilisez au moins 12 caractères.</small></label>
+          <input type="hidden" name="countryCode" value="CD"><input type="hidden" name="currency" value="USD">
+          <button class="auth-submit span-two" id="register-btn"><span>Créer mon espace</span><span aria-hidden="true">↗</span></button>
+          <p id="register-error" class="auth-message span-two" role="alert"></p>
+        </form>
+        <p class="auth-switch">Vous avez déjà un compte ? <button type="button" class="text-action" id="show-login">Se connecter</button></p>
+      </div>
+      <div id="auth-forgot-panel" class="auth-panel" hidden>
+        <h1>Retrouvons votre<br><em>accès.</em></h1>
+        <p class="auth-lede">Indiquez l'agence et l'adresse e-mail associées à votre compte. Nous vous enverrons un lien sécurisé.</p>
+        <form id="forgot" class="auth-form" novalidate>
+          <label>Identifiant de l'agence<input name="organizationSlug" autocomplete="organization" required></label>
+          <label>Adresse e-mail<input name="email" type="email" autocomplete="email" required></label>
+          <button class="auth-submit" id="forgot-btn"><span>Envoyer le lien de réinitialisation</span><span aria-hidden="true">↗</span></button>
+          <p id="forgot-message" class="auth-message" role="status"></p>
+        </form>
+        <p class="auth-switch"><button type="button" class="text-action" id="back-to-login">← Retour à la connexion</button></p>
+      </div>
+      <div id="auth-reset-panel" class="auth-panel" hidden>
+        <h1>Choisissez un<br><em>nouveau mot de passe.</em></h1>
+        <p class="auth-lede">Votre nouveau mot de passe doit contenir au moins 12 caractères.</p>
+        <form id="reset-password" class="auth-form" novalidate>
+          <label>Nouveau mot de passe<input name="password" type="password" autocomplete="new-password" minlength="12" required></label>
+          <label>Confirmer le mot de passe<input name="confirmPassword" type="password" autocomplete="new-password" minlength="12" required></label>
+          <button class="auth-submit" id="reset-btn"><span>Enregistrer le nouveau mot de passe</span><span aria-hidden="true">↗</span></button>
+          <p id="reset-message" class="auth-message" role="alert"></p>
+        </form>
+      </div>
     </div>
+    <aside class="auth-visual" aria-label="Aperçu de Luvia OS">
+      <div class="visual-top"><span>LUViA / WORKSPACE</span><span>01 — 04</span></div>
+      <div class="visual-orbit orbit-one"></div><div class="visual-orbit orbit-two"></div>
+      <div class="visual-glow"></div>
+      <div class="visual-card">
+        <div class="visual-card-head"><span>DOSSIER VOYAGE</span><span class="visual-live"><i></i> SYNCHRONISÉ</span></div>
+        <div class="visual-route"><div><small>ORIGINE</small><b>FIH</b><span>Kinshasa</span></div><div class="route-line"><i></i></div><div><small>DESTINATION</small><b>BRU</b><span>Bruxelles</span></div></div>
+        <div class="visual-divider"></div>
+        <div class="visual-details"><div><small>VOYAGEUR</small><b>Sarah Mbuyi</b></div><div><small>RÉFÉRENCE</small><b>LP-00428</b></div></div>
+        <div class="visual-footer"><span>Réservation confirmée</span><b>✓</b></div>
+      </div>
+      <div class="visual-note"><span>01</span><p>Du premier devis au dernier paiement.<br>Tout reste au même endroit.</p></div>
+      <div class="visual-bottom"><span>BUILT FOR TRAVEL OPERATORS</span><span>KINSHASA · EVERYWHERE</span></div>
+    </aside>
   </div>
-  <div class="auth-art" aria-hidden="true">
-    <div class="glass">
-      <small>Aperçu d'un dossier</small>
-      <b>D-2026-00042 · Sarah Mbuyi</b>
-      <p>Kinshasa → Bruxelles · 2 adultes, 1 enfant de 7 ans<br>Hôtel 4 nuits · paiement en 2 tranches</p>
-      <div class="chips"><span>Confirmé</span><span>Solde 0 $</span><span>Facture F-2026-00018</span></div>
-    </div>
-  </div>
+  <footer class="auth-footer"><span>© 2026 LuviaPlace OS</span><span>Une plateforme pour les agences de voyage</span><a href="mailto:christopher-ag@cerbereag.site">Besoin d'aide ?</a></footer>
 </section>
 <div id="app" class="app" hidden>
   <header class="topbar"><div class="who"><img src="/pos/icon.svg" alt="" width="30" height="30"><div><b id="org"></b><span id="user"></span></div></div>
