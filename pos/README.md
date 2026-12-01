@@ -23,7 +23,6 @@ The POS uses the PostgreSQL `pos` schema and keeps the existing `public` schema 
 Required for POS:
 - `DATABASE_URL`: Supabase shared transaction-pooler URI (port 6543)
 - `POS_JWT_SECRET`: random secret of at least 32 characters
-- `POS_BOOTSTRAP_SECRET`: long random secret used only for first-time bootstrap
 
 Required for live supplier searches:
 - `LITEAPI_ENV`: `sandbox` or `production`
@@ -32,6 +31,7 @@ Required for live supplier searches:
 
 Optional:
 - `POS_TOKEN_TTL`: JWT lifetime, defaults to `12h`
+- `POS_BOOTSTRAP_SECRET`: optional long random secret for the protected manual bootstrap endpoint; the normal agency registration screen does not need it
 - `POS_B2C_ORG_SLUG`: organization slug for B2C-to-POS sync, defaults to `luvia-direct`
 - `DEEPSEEK_API_KEY`: enables server-side translation features
 - `APP_URL`: canonical site origin, e.g. `https://luviaplace.com`
@@ -41,7 +41,9 @@ Do not add database passwords, POS secrets, or LiteAPI private keys to any `NEXT
 
 ## First agency
 
-After deployment, call `POST /api/pos/v1/auth/bootstrap` once with the `x-bootstrap-secret` header set to `POS_BOOTSTRAP_SECRET`. The request body must include `organizationName`, `slug`, `fullName`, `email`, and a password of at least 12 characters. The endpoint rejects subsequent bootstrap attempts once an organization exists. Keep the bootstrap secret private and rotate it after provisioning.
+Open `/pos` and use **Create my agency**. The screen calls `POST /api/pos/v1/auth/register`, which creates the agency and its first owner. Registration is rate-limited using the Supabase-backed `registration_attempts` table.
+
+The protected `POST /api/pos/v1/auth/bootstrap` endpoint is available for manual provisioning only. It requires the optional `POS_BOOTSTRAP_SECRET` environment variable and the matching `x-bootstrap-secret` header. Do not expose that secret in the browser.
 
 The counter URL `/pos/counter` redirects to the integrated workspace.
 
