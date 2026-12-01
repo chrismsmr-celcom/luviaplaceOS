@@ -47,6 +47,7 @@ function ask(title, fields, onSubmit, cta = 'Enregistrer') {
 function enter(u) {
   me = u; $('#auth').hidden = true; $('#app').hidden = false;
   $('#org').textContent = u.organization_name || ''; $('#user').textContent = u.full_name || '';
+  if (window.osInit) osInit();
   buildDock(); renderCartBtn(); route();
 }
 function logout() { token = ''; localStorage.removeItem('luvia_pos_token'); sessionStorage.removeItem('luvia_cart'); me = null; $('#app').hidden = true; $('#auth').hidden = false; closePop(); showAuthPanel('login'); }
@@ -102,6 +103,7 @@ async function route() {
   const [, name = 'dashboard', arg, extra] = location.hash.split('/');
   const key = VIEWS[name] ? name : 'dashboard', v = $('#view');
   $$('.dk').forEach(b => b.classList.toggle('on', b.dataset.id === NAV[key]));
+  if (window.osSync) osSync(key, arg);
   closePanel(); closePop(); document.body.classList.remove('has-results');
   v.className = 'view' + (key === 'search' ? ' map' : ''); v.style.animation = 'none'; void v.offsetWidth; v.style.animation = '';
   if (key !== 'search' && window.S && window.S.map) { window.S.map.remove(); window.S.map = null; }
