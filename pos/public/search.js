@@ -92,8 +92,8 @@ const iataFetcher = async q => { const list = await loadIata(), s = q.toLowerCas
 function renderSP() {
   const sp = $('#sp'); if (!sp) return;
   sp.innerHTML = mapLayoutControls() + `<div class="seg" role="tablist"><button data-m="hotel" class="${S.mode === 'hotel' ? 'on' : ''}">${ic('hotel', 17)}Hôtels</button><button data-m="flight" class="${S.mode === 'flight' ? 'on' : ''}">${ic('plane', 17)}Vols</button></div>` + (S.mode === 'hotel' ? hotelForm() : flightForm());
-  $('[data-map-layout]',sp).forEach(b=>b.onclick=()=>{setMapLayout(b.dataset.mapLayout);$('[data-map-layout]',sp).forEach(x=>x.classList.toggle('on',x===b));});
-  $('.seg button', sp).forEach(b => b.onclick = () => go('search/' + b.dataset.m));
+  $$('[data-map-layout]',sp).forEach(b=>b.onclick=()=>{setMapLayout(b.dataset.mapLayout);$$('[data-map-layout]',sp).forEach(x=>x.classList.toggle('on',x===b));});
+  $$('.seg button', sp).forEach(b => b.onclick = () => go('search/' + b.dataset.m));
   S.mode === 'hotel' ? wireHotel(sp) : wireFlight(sp);
 }
 const roomsHTML = () => S.rooms.map((r, i) => `<div class="room"><header>Chambre ${i + 1}${S.rooms.length > 1 ? `<button type="button" class="link" data-rm="${i}">Retirer</button>` : ''}</header>
