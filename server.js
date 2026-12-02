@@ -1686,154 +1686,59 @@ app.get("/api/east-africa-destinations", async (req, res) => {
 // ============================================================
 // 32. PAIEMENT MOBILE MONEY — INIT
 // ============================================================
-app.post("/api/payment/mobile-money/init", async (req, res) => {
-  console.log("\n📱 ===== MOBILE MONEY INIT ===== 📱");
-  const { offerId, phoneNumber, provider = 'MPESA', amount, currency = 'USD', guestInfo, environment = 'sandbox' } = req.body;
-
-  if (!offerId || !phoneNumber || !amount) {
-    return res.status(400).json({ success: false, error: "offerId, phoneNumber et amount requis" });
-  }
-
-  const apiKey = environment === "sandbox" ? SANDBOX_API_KEY : PROD_API_KEY;
-
-  try {
-    const prebookResult = await callLiteAPI('hotels/prebook', 'POST', { offerId }, apiKey);
-
-    if (!prebookResult.data) {
-      return res.status(400).json({ success: false, error: "Offre non disponible" });
-    }
-
-    const prebookId = prebookResult.data.prebookId;
-    const totalAmount = prebookResult.data.total?.amount || amount;
-    const transactionId = `LUVIA-MM-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
-
-    const tx = {
-      id: transactionId, prebookId, offerId, guestInfo,
-      amount: totalAmount, currency, provider, phoneNumber,
-      status: 'PENDING', createdAt: new Date().toISOString(),
-      secretKey: prebookResult.data.secretKey
-    };
-
-    if (!global.mobileMoneyTransactions) global.mobileMoneyTransactions = new Map();
-    global.mobileMoneyTransactions.set(transactionId, tx);
-
-    console.log(`📱 MM initié: ${transactionId} | ${phoneNumber} | $${totalAmount}`);
-
-    res.json({
-      success: true,
-      data: {
-        transactionId, prebookId, provider, status: 'PENDING',
-        amount: totalAmount, currency,
-        message: `Veuillez confirmer le paiement de $${totalAmount} sur ${phoneNumber}`
-      }
-    });
-
-  } catch (error) {
-    console.error('❌ mm-init:', error.message);
-    res.status(500).json({ success: false, error: error.message });
-  }
+// 32. MOBILE MONEY — INIT
+// Disabled until a real provider API integration and server-side payment verification exist.
+app.post("/api/payment/mobile-money/init", (req, res) => {
+  res.status(503).json({
+    success: false,
+    error: "Paiement Mobile Money temporairement indisponible : intégration du prestataire non configurée."
+  });
 });
 
 // ============================================================
 // 33. MOBILE MONEY — CONFIRM
-// ============================================================
-app.post("/api/payment/mobile-money/confirm", async (req, res) => {
-  console.log("\n📞 ===== MOBILE MONEY CONFIRM ===== 📞");
-  const { transactionId, mpesaReceiptNumber } = req.body;
-  if (!transactionId) return res.status(400).json({ success: false, error: "transactionId requis" });
-
-  const tx = global.mobileMoneyTransactions?.get(transactionId);
-  if (!tx) return res.status(404).json({ success: false, error: "Transaction non trouvée" });
-
-  tx.status = 'COMPLETED';
-  tx.mpesaReceiptNumber = mpesaReceiptNumber || `MM-${Date.now()}`;
-  tx.completedAt = new Date().toISOString();
-  global.mobileMoneyTransactions.set(transactionId, tx);
-
-  res.json({ success: true, data: { transactionId, status: 'COMPLETED', prebookId: tx.prebookId, amount: tx.amount } });
+// Disabled until the payment provider can authenticate server-side confirmations.
+app.post("/api/payment/mobile-money/confirm", (req, res) => {
+  res.status(503).json({
+    success: false,
+    error: "Confirmation Mobile Money indisponible : vérification du prestataire non configurée."
+  });
 });
 
 // ============================================================
 // 34. MOBILE MONEY — WEBHOOK
 // ============================================================
-app.post("/api/payment/mobile-money/webhook", async (req, res) => {
-  console.log("\n📨 ===== MM WEBHOOK ===== 📨");
-  const { transactionId, status, receiptNumber } = req.body;
-
-  const tx = global.mobileMoneyTransactions?.get(transactionId);
-  if (!tx) return res.status(200).json({ success: true });
-
-  if (status === 'SUCCESS' || status === 'COMPLETED') {
-    tx.status = 'COMPLETED'; tx.mpesaReceiptNumber = receiptNumber; tx.completedAt = new Date().toISOString();
-    console.log(`✅ MM webhook OK: ${transactionId}`);
-  } else {
-    tx.status = 'FAILED';
-    console.log(`❌ MM webhook KO: ${transactionId}`);
-  }
-  global.mobileMoneyTransactions.set(transactionId, tx);
-  res.status(200).json({ success: true });
+// Never update a payment status without validating the provider signature.
+app.post("/api/payment/mobile-money/webhook", (req, res) => {
+  console.error("[PAYMENT SECURITY] Mobile Money webhook rejected: signature verification is not configured.");
+  res.status(503).json({
+    success: false,
+    error: "Webhook Mobile Money non activé : vérification de signature non configurée."
+  });
 });
 
-// ============================================================
 // 35. PAYPAL — INIT
 // ============================================================
-app.post("/api/payment/paypal/init", async (req, res) => {
-  console.log("\n🅿️ ===== PAYPAL INIT ===== 🅿️");
-  const { offerId, amount, currency = 'USD', guestInfo, environment = 'sandbox', email, returnUrl } = req.body;
-
-  if (!offerId || !amount) return res.status(400).json({ success: false, error: "offerId et amount requis" });
-
-  const apiKey = environment === "sandbox" ? SANDBOX_API_KEY : PROD_API_KEY;
-
-  try {
-    const prebookResult = await callLiteAPI('hotels/prebook', 'POST', { offerId }, apiKey);
-    if (!prebookResult.data) return res.status(400).json({ success: false, error: "Offre non disponible" });
-
-    const prebookId = prebookResult.data.prebookId;
-    const totalAmount = prebookResult.data.total?.amount || amount;
-    const transactionId = `LUVIA-PP-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
-
-    const tx = {
-      id: transactionId, prebookId, offerId, guestInfo,
-      amount: totalAmount, currency, provider: 'PAYPAL', email,
-      status: 'PENDING', createdAt: new Date().toISOString()
-    };
-
-    if (!global.paypalTransactions) global.paypalTransactions = new Map();
-    global.paypalTransactions.set(transactionId, tx);
-
-    const redirect = returnUrl || `${req.protocol}://${req.get('host')}/api/payment/paypal/success?prebookId=${prebookId}&tx=${transactionId}`;
-
-    res.json({ success: true, data: { transactionId, prebookId, provider: 'PAYPAL', status: 'PENDING', amount: totalAmount, currency, redirectUrl: redirect } });
-
-  } catch (error) {
-    console.error('❌ paypal-init:', error.message);
-    res.status(500).json({ success: false, error: error.message });
-  }
+// 35. PAYPAL — INIT
+// Disabled until PayPal order creation and server-side capture verification are integrated.
+app.post("/api/payment/paypal/init", (req, res) => {
+  res.status(503).json({
+    success: false,
+    error: "Paiement PayPal temporairement indisponible : intégration officielle non configurée."
+  });
 });
 
 // ============================================================
 // 36. PAYPAL — WEBHOOK
-// ============================================================
-app.post("/api/payment/paypal/webhook", async (req, res) => {
-  console.log("\n📨 ===== PAYPAL WEBHOOK ===== 📨");
-  const { transactionId, status, paypalOrderId, payerEmail } = req.body;
-
-  const tx = global.paypalTransactions?.get(transactionId);
-  if (!tx) return res.status(200).json({ success: true });
-
-  if (status === 'COMPLETED' || status === 'APPROVED') {
-    tx.status = 'COMPLETED'; tx.paypalOrderId = paypalOrderId; tx.payerEmail = payerEmail; tx.completedAt = new Date().toISOString();
-    console.log(`✅ PayPal OK: ${transactionId}`);
-  } else {
-    tx.status = 'FAILED';
-    console.log(`❌ PayPal KO: ${transactionId}`);
-  }
-  global.paypalTransactions.set(transactionId, tx);
-  res.status(200).json({ success: true });
+// Enable only after implementing PayPal's official webhook signature verification.
+app.post("/api/payment/paypal/webhook", (req, res) => {
+  console.error("[PAYMENT SECURITY] PayPal webhook rejected: signature verification is not configured.");
+  res.status(503).json({
+    success: false,
+    error: "Webhook PayPal non activé : vérification officielle de signature non configurée."
+  });
 });
 
-// ============================================================
 // 37. RÉSERVATION APRÈS PAIEMENT EXTERNE
 // ============================================================
 app.post("/api/book-with-payment", async (req, res) => {
@@ -1856,8 +1761,17 @@ app.post("/api/book-with-payment", async (req, res) => {
       verified = tx && tx.status === 'COMPLETED';
     }
 
-    if (!verified && environment !== 'sandbox') {
-      return res.status(400).json({ success: false, error: "Paiement non confirmé" });
+    const paymentTx = paymentMethod === 'MOBILE_MONEY'
+      ? global.mobileMoneyTransactions?.get(transactionId)
+      : paymentMethod === 'PAYPAL'
+        ? global.paypalTransactions?.get(transactionId)
+        : null;
+
+    if (!verified || !paymentTx || paymentTx.prebookId !== prebookId) {
+      return res.status(409).json({
+        success: false,
+        error: "Paiement non vérifié. La réservation ne peut pas être confirmée."
+      });
     }
 
     const bookingResult = await callLiteAPI('hotels/book', 'POST', {
@@ -2183,35 +2097,27 @@ app.get("/booking/:id/voucher", async (req, res) => {
 // CHATBOT
 // ============================================================
 app.get("/api/chatbot-key", (req, res) => {
-  const env = req.query.environment || process.env.NODE_ENV || 'sandbox';
-  const key = env === 'production' || env === 'prod' ? PROD_API_KEY : SANDBOX_API_KEY;
-  if (!key) return res.status(500).json({ success: false, error: 'Clé API manquante' });
-  res.json({ success: true, key, environment: env });
+  res.setHeader("Cache-Control", "no-store");
+  res.status(410).json({
+    success: false,
+    error: "Cette route a été retirée. Utilisez une intégration serveur sécurisée."
+  });
 });
 
 app.get("/api/chatbot-config", (req, res) => {
-  const env = req.query.environment || process.env.NODE_ENV || 'sandbox';
-  const key = env === 'production' || env === 'prod' ? PROD_API_KEY : SANDBOX_API_KEY;
-  if (!key) return res.json({ success: false, error: 'Clé API manquante', environment: env });
-  res.json({ success: true, apiKey: key, environment: env });
+  res.setHeader("Cache-Control", "no-store");
+  res.status(410).json({
+    success: false,
+    error: "Cette route a été retirée. La configuration privée ne peut pas être exposée au navigateur."
+  });
 });
 
-app.get("/api/chatbot-script", async (req, res) => {
-  const env = req.query.environment || process.env.NODE_ENV || 'sandbox';
-  const key = env === 'production' || env === 'prod' ? PROD_API_KEY : SANDBOX_API_KEY;
-  if (!key) return res.status(500).send('Clé API manquante');
-
-  try {
-    const response = await fetchWithTimeout('https://components.liteapi.travel/chatbot/v1.js', {}, 10000);
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const script = await response.text();
-    const wrapped = `window.LITEAPI_CONFIG={apiKey:'${key}',environment:'${env}'};\n${script}`;
-    res.setHeader('Content-Type', 'application/javascript');
-    res.setHeader('Cache-Control', 'public, max-age=3600');
-    res.send(wrapped);
-  } catch (error) {
-    res.status(500).send('Erreur chatbot');
-  }
+app.get("/api/chatbot-script", (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  res.status(503).json({
+    success: false,
+    error: "Chatbot temporairement indisponible : une intégration serveur sécurisée est requise."
+  });
 });
 
 // ============================================
