@@ -26,7 +26,7 @@ function assertTenantScoped(method, routePath, patterns) {
 test('customer reads and writes are scoped to the authenticated organization', () => {
   assertTenantScoped('get', '/customers', [/organization_id\s*=\s*\$1/, /org\(req\)/]);
   assertTenantScoped('post', '/customers', [/INSERT INTO customers\s*\(organization_id/, /org\(req\)/]);
-  assertTenantScoped('patch', '/customers/:id', [/UPDATE customers/, /organization_id\s*=\s*\$\d+/, /org\(req\)/]);
+  assertTenantScoped('patch', '/customers/:id', [/UPDATE customers/, /organization_id=\$'\+vals\.length/, /org\(req\)/]);
 });
 
 test('supplier reads and writes are scoped to the authenticated organization', () => {
