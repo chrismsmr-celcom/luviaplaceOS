@@ -1,0 +1,78 @@
+# LuviaPlace OS — testing guide
+
+## Requirements
+
+- Node.js 22 (see `package.json`)
+- npm
+- For database integration tests: a disposable PostgreSQL database or isolated Supabase staging project
+
+Never point destructive or migration tests at the production database.
+
+## Install dependencies
+
+```bash
+npm install
+```
+
+## Run the repository test command
+
+```bash
+npm test
+```
+
+The current `npm test` script performs:
+
+1. Node's built-in test runner over `tests/*.test.js`.
+2. JavaScript syntax checks for the backend, frontend and build script.
+3. The Vercel asset preparation step.
+4. Checks that required generated static assets exist.
+
+The POS tenant-isolation regression suite checks that selected route handlers retain organization-scoped predicates and that the schema contains the expected composite tenant constraints.
+
+## Understand what the current tests prove
+
+The tenant-isolation tests are source-level regression checks. They can detect some accidental code changes, such as removing a known organization filter or deleting a required schema constraint.
+
+They do **not** execute HTTP requests, authenticate two real agencies, connect to PostgreSQL, run migrations, or prove that every endpoint is tenant-safe. Passing these tests is useful but is not equivalent to an integration test or security audit.
+
+## Manual staging verification
+
+Use two test agencies with separate users and unrelated records. For each resource, attempt to access another agency's record using its ID while authenticated as the first agency.
+
+Cover at least:
+
+- Customers and suppliers
+- Travel requests and quotes
+- Orders and order items
+- Payments and invoices
+- Bookings
+- Team membership and audit records
+
+Expected result: the API must not disclose or modify the other agency's data. Depending on the endpoint, a denied cross-tenant lookup should normally return `404` (record not found within the current tenant) or `403` (permission denied).
+
+Also verify:
+
+- Inactive users cannot continue using an existing JWT.
+- A password reset invalidates existing sessions.
+- Changing a user's role takes effect on the next request.
+- Finance and team routes reject roles outside their allow-list.
+- Composite foreign keys reject cross-organization references.
+- Valid same-organization workflows still work end-to-end.
+
+## Database migration checks
+
+On a disposable PostgreSQL database:
+
+1. Apply the complete `pos/schema.sql` to an empty database.
+2. Apply it again to confirm the intended idempotent behavior.
+3. Load representative legacy data into a staging copy.
+4. Apply the tenant-integrity migration and inspect the backfill of `quote_items.organization_id`.
+5. Test that valid same-organization references succeed.
+6. Test that cross-organization references fail.
+7. Check existing rows before validating the `NOT VALID` constraints.
+
+The repository does not currently claim that these PostgreSQL integration steps run automatically in CI.
+
+## Reporting a test failure
+
+Include the command, Node.js version, failing test name and a sanitized error message. Remove passwords, tokens, database URLs, personal data and provider credentials before sharing logs.

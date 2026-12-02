@@ -1,38 +1,84 @@
 # LuviaPlace OS
 
-LuviaPlace OS combines the public travel website with a B2B travel-agency operations workspace.
+LuviaPlace OS is a web platform for travel businesses. It combines the public LuviaPlace travel website with a B2B operations workspace (POS) designed for travel agencies.
 
-## Deployment
+The repository currently contains the public website, the POS frontend and API, PostgreSQL schema, and deployment tooling. It is a single Node.js application, not a set of independently deployed microservices.
 
-The supported deployment target is **Vercel + Supabase**.
+## Product areas
 
-- Vercel runs the Express backend as a Node.js Function and serves the generated static site assets.
-- Supabase provides PostgreSQL for the POS and application data.
-- LiteAPI and DeepSeek remain external API providers configured with server-side environment variables.
+### Public travel website
+- Public-facing travel discovery and booking-oriented pages.
+- Server-side integrations for travel supplier search.
+- Static assets prepared for Vercel deployment.
 
-See [POS deployment and environment setup](pos/README.md) for the database migration, required Vercel environment variables, and first-agency bootstrap.
+### Agency workspace (POS)
+- Agency registration, login and account recovery.
+- Agency dashboard and operational records.
+- Customer and supplier management.
+- Travel requests and quotations.
+- Orders, internal payment records, bookings and invoices.
+- Team roles and audit history.
+- LiteAPI hotel and flight rate search.
 
-## Local development
+**Important:** supplier search results are offers, not confirmed reservations. An internal order, booking record or payment entry does not by itself prove supplier confirmation or payment-provider settlement. See the [current POS product boundary](pos/README.md#current-product-boundary).
+
+## Technology and architecture
+
+- **Runtime:** Node.js 22 and Express.
+- **Hosting:** Vercel Node.js Function and static asset deployment.
+- **Database:** Supabase PostgreSQL, using the POS `pos` schema.
+- **Travel supplier search:** LiteAPI.
+- **Optional AI/translation:** server-side DeepSeek integration.
+- **Account recovery email:** SMTP-compatible provider.
+
+See [Architecture](docs/ARCHITECTURE.md) for component responsibilities and request/data flow.
+
+## Quick start
+
+Requirements: Node.js 22 and npm.
 
 ```bash
 npm install
 npm run dev
+```
+
+Run the automated repository checks:
+
+```bash
 npm test
 ```
 
+The POS API is mounted at `/api/pos/v1`; the workspace is served at `/pos`.
 
-### POS authentication and account recovery
+## Deployment
 
-The POS supports agency self-registration and password recovery. Apply the latest `pos/schema.sql` in the Supabase SQL Editor before deploying so the `password_reset_tokens` table exists. The API health check reports an incomplete POS schema if this migration has not been applied.
+The supported hosting setup is Vercel + Supabase.
 
-Configure these Vercel environment variables to enable password-reset emails:
+1. Configure the required server-side environment variables in Vercel.
+2. Apply the database schema in `pos/schema.sql` to the intended Supabase PostgreSQL project.
+3. Deploy the application.
+4. Check `/api/pos/v1/health` and confirm that the database connection and schema are ready.
+5. Complete the first agency registration at `/pos`.
 
-- `SMTP_HOST`
-- `SMTP_PORT` (usually `587`)
-- `SMTP_SECURE` (`false` for STARTTLS on port 587, `true` for implicit TLS on port 465)
-- `SMTP_USER`
-- `SMTP_PASS`
-- `SMTP_FROM` (verified sender address; defaults to `SMTP_USER`)
-- `APP_URL` (public base URL of the deployed app, e.g. `https://your-domain.example`)
+Read the full [POS deployment guide](pos/README.md) before configuring a live environment. Do not run schema changes against production without a backup and staging validation.
 
-Password reset links are single-use, expire after one hour, and only a SHA-256 hash of each token is stored. If SMTP is not configured, the recovery endpoint returns a configuration error rather than pretending an email was sent.
+## Documentation
+
+| Guide | Description |
+| --- | --- |
+| [Architecture](docs/ARCHITECTURE.md) | Application components, request flow and external services |
+| [Security](docs/SECURITY.md) | Authentication, tenant isolation, roles, provider credentials and production checklist |
+| [Testing](docs/TESTING.md) | Test commands, coverage limits and staging verification |
+| [POS deployment](pos/README.md) | Supabase setup, Vercel variables, first agency and product boundaries |
+
+## Security overview
+
+The POS uses signed bearer tokens, reloads active user membership on authenticated requests, checks the token version, and scopes agency data by organization. The database schema also defines tenant-aware composite constraints for important relationships.
+
+The current automated tenant-isolation suite is source-level regression coverage. It does not replace HTTP integration tests using two agencies or PostgreSQL migration/constraint tests. Review [Security](docs/SECURITY.md) and [Testing](docs/TESTING.md) before production rollout.
+
+Never commit database URLs, JWT secrets, LiteAPI private keys, SMTP passwords, bearer tokens or customer data. Report security issues privately rather than publishing credentials or exploitable details in public issues.
+
+## Project status
+
+This repository is under active development. Some integrations and product areas remain incomplete. Consult the POS product-boundary section and the relevant documentation before promising a capability to an agency or customer.
