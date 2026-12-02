@@ -25,6 +25,9 @@ CREATE TABLE IF NOT EXISTS users (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   UNIQUE (organization_id, email)
 );
+-- Increment token_version to revoke all previously issued sessions after a password reset.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS token_version INTEGER NOT NULL DEFAULT 0;
+
 CREATE INDEX IF NOT EXISTS users_org_idx ON users(organization_id);
 
 CREATE TABLE IF NOT EXISTS customers (
