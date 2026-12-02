@@ -80,7 +80,7 @@ test('payments and bookings cannot be attached to another agency order', () => {
   ]);
   assertTenantScoped('patch', '/bookings/:id', [
     /UPDATE bookings/,
-    /organization_id=\$\d+/,
+    /organization_id=\$'\+vals\.length,
     /org\(req\)/
   ]);
 });
