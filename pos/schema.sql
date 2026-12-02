@@ -282,3 +282,119 @@ CREATE TABLE IF NOT EXISTS password_reset_attempts (
   attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0)
 );
 CREATE INDEX IF NOT EXISTS password_reset_attempts_window_idx ON password_reset_attempts(window_started_at);
+
+
+-- ============================================================
+-- Increment 3 — tenant-safe relational integrity
+-- Composite foreign keys prevent records from referencing a
+-- customer, supplier, user, order or quote owned by another agency.
+-- NOT VALID keeps existing deployments upgradeable while enforcing
+-- the constraints for new and changed rows immediately.
+-- ============================================================
+
+-- quote_items previously relied only on globally unique quote_id.
+-- Add its tenant key and backfill existing rows before enforcing it.
+ALTER TABLE quote_items ADD COLUMN IF NOT EXISTS organization_id UUID;
+UPDATE quote_items qi
+SET organization_id = q.organization_id
+FROM quotes q
+WHERE q.id = qi.quote_id AND qi.organization_id IS NULL;
+ALTER TABLE quote_items ALTER COLUMN organization_id SET NOT NULL;
+
+-- Composite referenced keys. UUID primary keys remain unchanged.
+CREATE UNIQUE INDEX IF NOT EXISTS users_org_id_uidx ON users(organization_id, id);
+CREATE UNIQUE INDEX IF NOT EXISTS customers_org_id_uidx ON customers(organization_id, id);
+CREATE UNIQUE INDEX IF NOT EXISTS suppliers_org_id_uidx ON suppliers(organization_id, id);
+CREATE UNIQUE INDEX IF NOT EXISTS travel_requests_org_id_uidx ON travel_requests(organization_id, id);
+CREATE UNIQUE INDEX IF NOT EXISTS quotes_org_id_uidx ON quotes(organization_id, id);
+CREATE UNIQUE INDEX IF NOT EXISTS orders_org_id_uidx ON orders(organization_id, id);
+CREATE UNIQUE INDEX IF NOT EXISTS order_items_org_id_uidx ON order_items(organization_id, id);
+
+DO $tenant_constraints$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='customers_creator_org_fk') THEN
+    ALTER TABLE customers ADD CONSTRAINT customers_creator_org_fk
+      FOREIGN KEY (organization_id, created_by) REFERENCES users(organization_id, id) NOT VALID;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='travel_requests_customer_org_fk') THEN
+    ALTER TABLE travel_requests ADD CONSTRAINT travel_requests_customer_org_fk
+      FOREIGN KEY (organization_id, customer_id) REFERENCES customers(organization_id, id) NOT VALID;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='travel_requests_creator_org_fk') THEN
+    ALTER TABLE travel_requests ADD CONSTRAINT travel_requests_creator_org_fk
+      FOREIGN KEY (organization_id, created_by) REFERENCES users(organization_id, id) NOT VALID;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='quotes_customer_org_fk') THEN
+    ALTER TABLE quotes ADD CONSTRAINT quotes_customer_org_fk
+      FOREIGN KEY (organization_id, customer_id) REFERENCES customers(organization_id, id) NOT VALID;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='quotes_request_org_fk') THEN
+    ALTER TABLE quotes ADD CONSTRAINT quotes_request_org_fk
+      FOREIGN KEY (organization_id, request_id) REFERENCES travel_requests(organization_id, id) NOT VALID;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='quotes_creator_org_fk') THEN
+    ALTER TABLE quotes ADD CONSTRAINT quotes_creator_org_fk
+      FOREIGN KEY (organization_id, created_by) REFERENCES users(organization_id, id) NOT VALID;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='quote_items_quote_org_fk') THEN
+    ALTER TABLE quote_items ADD CONSTRAINT quote_items_quote_org_fk
+      FOREIGN KEY (organization_id, quote_id) REFERENCES quotes(organization_id, id) NOT VALID;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='quote_items_supplier_org_fk') THEN
+    ALTER TABLE quote_items ADD CONSTRAINT quote_items_supplier_org_fk
+      FOREIGN KEY (organization_id, supplier_id) REFERENCES suppliers(organization_id, id) NOT VALID;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='orders_customer_org_fk') THEN
+    ALTER TABLE orders ADD CONSTRAINT orders_customer_org_fk
+      FOREIGN KEY (organization_id, customer_id) REFERENCES customers(organization_id, id) NOT VALID;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='orders_quote_org_fk') THEN
+    ALTER TABLE orders ADD CONSTRAINT orders_quote_org_fk
+      FOREIGN KEY (organization_id, quote_id) REFERENCES quotes(organization_id, id) NOT VALID;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='orders_creator_org_fk') THEN
+    ALTER TABLE orders ADD CONSTRAINT orders_creator_org_fk
+      FOREIGN KEY (organization_id, created_by) REFERENCES users(organization_id, id) NOT VALID;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='orders_agent_org_fk') THEN
+    ALTER TABLE orders ADD CONSTRAINT orders_agent_org_fk
+      FOREIGN KEY (organization_id, agent_id) REFERENCES users(organization_id, id) NOT VALID;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='order_items_order_org_fk') THEN
+    ALTER TABLE order_items ADD CONSTRAINT order_items_order_org_fk
+      FOREIGN KEY (organization_id, order_id) REFERENCES orders(organization_id, id) NOT VALID;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='order_items_supplier_org_fk') THEN
+    ALTER TABLE order_items ADD CONSTRAINT order_items_supplier_org_fk
+      FOREIGN KEY (organization_id, supplier_id) REFERENCES suppliers(organization_id, id) NOT VALID;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='bookings_order_org_fk') THEN
+    ALTER TABLE bookings ADD CONSTRAINT bookings_order_org_fk
+      FOREIGN KEY (organization_id, order_id) REFERENCES orders(organization_id, id) NOT VALID;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='bookings_supplier_org_fk') THEN
+    ALTER TABLE bookings ADD CONSTRAINT bookings_supplier_org_fk
+      FOREIGN KEY (organization_id, supplier_id) REFERENCES suppliers(organization_id, id) NOT VALID;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='payments_order_org_fk') THEN
+    ALTER TABLE payments ADD CONSTRAINT payments_order_org_fk
+      FOREIGN KEY (organization_id, order_id) REFERENCES orders(organization_id, id) NOT VALID;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='payments_receiver_org_fk') THEN
+    ALTER TABLE payments ADD CONSTRAINT payments_receiver_org_fk
+      FOREIGN KEY (organization_id, received_by) REFERENCES users(organization_id, id) NOT VALID;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='invoices_order_org_fk') THEN
+    ALTER TABLE invoices ADD CONSTRAINT invoices_order_org_fk
+      FOREIGN KEY (organization_id, order_id) REFERENCES orders(organization_id, id) NOT VALID;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='audit_logs_actor_org_fk') THEN
+    ALTER TABLE audit_logs ADD CONSTRAINT audit_logs_actor_org_fk
+      FOREIGN KEY (organization_id, actor_id) REFERENCES users(organization_id, id) NOT VALID;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='workspace_searches_user_org_fk') THEN
+    ALTER TABLE workspace_searches ADD CONSTRAINT workspace_searches_user_org_fk
+      FOREIGN KEY (organization_id, user_id) REFERENCES users(organization_id, id) NOT VALID;
+  END IF;
+END
+$tenant_constraints$;
