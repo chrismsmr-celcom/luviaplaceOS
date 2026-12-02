@@ -1686,52 +1686,13 @@ app.get("/api/east-africa-destinations", async (req, res) => {
 // ============================================================
 // 32. PAIEMENT MOBILE MONEY — INIT
 // ============================================================
-app.post("/api/payment/mobile-money/init", async (req, res) => {
-  console.log("\n📱 ===== MOBILE MONEY INIT ===== 📱");
-  const { offerId, phoneNumber, provider = 'MPESA', amount, currency = 'USD', guestInfo, environment = 'sandbox' } = req.body;
-
-  if (!offerId || !phoneNumber || !amount) {
-    return res.status(400).json({ success: false, error: "offerId, phoneNumber et amount requis" });
-  }
-
-  const apiKey = environment === "sandbox" ? SANDBOX_API_KEY : PROD_API_KEY;
-
-  try {
-    const prebookResult = await callLiteAPI('hotels/prebook', 'POST', { offerId }, apiKey);
-
-    if (!prebookResult.data) {
-      return res.status(400).json({ success: false, error: "Offre non disponible" });
-    }
-
-    const prebookId = prebookResult.data.prebookId;
-    const totalAmount = prebookResult.data.total?.amount || amount;
-    const transactionId = `LUVIA-MM-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
-
-    const tx = {
-      id: transactionId, prebookId, offerId, guestInfo,
-      amount: totalAmount, currency, provider, phoneNumber,
-      status: 'PENDING', createdAt: new Date().toISOString(),
-      secretKey: prebookResult.data.secretKey
-    };
-
-    if (!global.mobileMoneyTransactions) global.mobileMoneyTransactions = new Map();
-    global.mobileMoneyTransactions.set(transactionId, tx);
-
-    console.log(`📱 MM initié: ${transactionId} | ${phoneNumber} | $${totalAmount}`);
-
-    res.json({
-      success: true,
-      data: {
-        transactionId, prebookId, provider, status: 'PENDING',
-        amount: totalAmount, currency,
-        message: `Veuillez confirmer le paiement de $${totalAmount} sur ${phoneNumber}`
-      }
-    });
-
-  } catch (error) {
-    console.error('❌ mm-init:', error.message);
-    res.status(500).json({ success: false, error: error.message });
-  }
+// 32. MOBILE MONEY — INIT
+// Disabled until a real provider API integration and server-side payment verification exist.
+app.post("/api/payment/mobile-money/init", (req, res) => {
+  res.status(503).json({
+    success: false,
+    error: "Paiement Mobile Money temporairement indisponible : intégration du prestataire non configurée."
+  });
 });
 
 // ============================================================
@@ -1758,39 +1719,13 @@ app.post("/api/payment/mobile-money/webhook", (req, res) => {
 
 // 35. PAYPAL — INIT
 // ============================================================
-app.post("/api/payment/paypal/init", async (req, res) => {
-  console.log("\n🅿️ ===== PAYPAL INIT ===== 🅿️");
-  const { offerId, amount, currency = 'USD', guestInfo, environment = 'sandbox', email, returnUrl } = req.body;
-
-  if (!offerId || !amount) return res.status(400).json({ success: false, error: "offerId et amount requis" });
-
-  const apiKey = environment === "sandbox" ? SANDBOX_API_KEY : PROD_API_KEY;
-
-  try {
-    const prebookResult = await callLiteAPI('hotels/prebook', 'POST', { offerId }, apiKey);
-    if (!prebookResult.data) return res.status(400).json({ success: false, error: "Offre non disponible" });
-
-    const prebookId = prebookResult.data.prebookId;
-    const totalAmount = prebookResult.data.total?.amount || amount;
-    const transactionId = `LUVIA-PP-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
-
-    const tx = {
-      id: transactionId, prebookId, offerId, guestInfo,
-      amount: totalAmount, currency, provider: 'PAYPAL', email,
-      status: 'PENDING', createdAt: new Date().toISOString()
-    };
-
-    if (!global.paypalTransactions) global.paypalTransactions = new Map();
-    global.paypalTransactions.set(transactionId, tx);
-
-    const redirect = returnUrl || `${req.protocol}://${req.get('host')}/api/payment/paypal/success?prebookId=${prebookId}&tx=${transactionId}`;
-
-    res.json({ success: true, data: { transactionId, prebookId, provider: 'PAYPAL', status: 'PENDING', amount: totalAmount, currency, redirectUrl: redirect } });
-
-  } catch (error) {
-    console.error('❌ paypal-init:', error.message);
-    res.status(500).json({ success: false, error: error.message });
-  }
+// 35. PAYPAL — INIT
+// Disabled until PayPal order creation and server-side capture verification are integrated.
+app.post("/api/payment/paypal/init", (req, res) => {
+  res.status(503).json({
+    success: false,
+    error: "Paiement PayPal temporairement indisponible : intégration officielle non configurée."
+  });
 });
 
 // ============================================================
