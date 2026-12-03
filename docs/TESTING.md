@@ -27,13 +27,27 @@ The current `npm test` script performs:
 3. The Vercel asset preparation step.
 4. Checks that required generated static assets exist.
 
-The POS tenant-isolation regression suite checks that selected route handlers retain organization-scoped predicates and that the schema contains the expected composite tenant constraints.
+The POS tenant-isolation regression suite checks that selected route handlers retain organization-scoped predicates and that the schema contains the expected composite tenant constraints. The sales-domain suite covers line normalization, totals, agency fees, supplier costs and margin rules. An opt-in two-agency HTTP integration test is also included.
 
 ## Understand what the current tests prove
 
 The tenant-isolation tests are source-level regression checks. They can detect some accidental code changes, such as removing a known organization filter or deleting a required schema constraint.
 
-They do **not** execute HTTP requests, authenticate two real agencies, connect to PostgreSQL, run migrations, or prove that every endpoint is tenant-safe. Passing these tests is useful but is not equivalent to an integration test or security audit.
+They do **not** prove that every endpoint is tenant-safe. The opt-in integration test below executes a limited set of real HTTP requests against a disposable database; it is not a complete security audit.
+
+## Opt-in two-agency HTTP integration test
+
+The test `tests/pos-tenant-isolation.integration.test.js` is skipped unless both environment variables are set:
+
+```bash
+POS_TEST_DATABASE_URL="postgresql://.../dedicated_test_database" \
+POS_TEST_ALLOW_DATABASE_WRITES=1 \
+npm test
+```
+
+The target database must already have the complete `pos/schema.sql` applied. The test creates two temporary agencies, users, customers and an order, then verifies that one agency cannot list, modify or create records against the other agency's customers, or read/pay the other agency's order. It removes the fixture agencies at the end.
+
+**Safety:** use a disposable test database or isolated staging project only. The explicit opt-in flag is a second guard, not permission to use production. This test does not apply migrations and does not cover every resource or permission.
 
 ## Manual staging verification
 
