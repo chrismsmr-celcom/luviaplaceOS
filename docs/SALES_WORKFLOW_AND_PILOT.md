@@ -22,6 +22,7 @@ The API currently supports quotes, orders, order items, payment records, booking
 - Line subtotal = quantity × unit selling price.
 - Supplier cost = quantity × unit supplier cost.
 - Customer total = subtotal + taxes + agency fees − discount, floored at zero.
+- Agency fees are stored separately on quotes and carried into the order when an accepted quote is converted; they must not be folded into pass-through tax.
 - Agency margin = subtotal + agency fees − discount − supplier cost.
 - Taxes are treated as pass-through amounts and are excluded from agency margin.
 - If supplier cost is unknown, the order route may deliberately store a null margin. Do not interpret an unknown margin as zero profit.
@@ -45,7 +46,8 @@ Start with 5–10 agencies or agency teams, preferably with one accountable owne
 - Register an agency and create its owner account.
 - Add two or more customers and suppliers.
 - Search hotel and flight rates with realistic dates and passenger counts.
-- Create a quote with multiple service lines and verify totals.
+- Create a quote with multiple service lines, quantities, taxes, agency fees and discounts; verify totals.
+- Convert that accepted quote and verify its agency fee remains an agency fee, not a tax.
 - Accept a quote and convert it into an order.
 - Create a direct order without a quote.
 - Record a partial payment and verify amount paid and balance due.
