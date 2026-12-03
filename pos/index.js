@@ -4,6 +4,7 @@ const jwt = require('jsonwebtoken');
 const { Pool } = require('pg');
 const crypto = require('crypto');
 const nodemailer = require('nodemailer');
+const { SERVICE_TYPES, num, r2, normalizeItem, computeTotals } = require('./sales-domain');
 const router = express.Router();
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.DATABASE_URL && !process.env.DATABASE_URL.includes('localhost') ? { rejectUnauthorized: false } : false, options: '-c search_path=pos,public', max: 1, idleTimeoutMillis: 10000, connectionTimeoutMillis: 10000, allowExitOnIdle: true });
 const secret = process.env.POS_JWT_SECRET;
@@ -151,23 +152,12 @@ router.post('/quotes',asyncRoute(async(req,res)=>{const b=req.body||{};if(!b.cus
 router.post('/quotes/:id/accept',asyncRoute(async(req,res)=>{const q=await pool.query("UPDATE quotes SET status='accepted' WHERE id=$1 AND organization_id=$2 AND status IN ('draft','sent') RETURNING *",[req.params.id,org(req)]);if(!q.rowCount)throw fail(404,'Quote not found or not actionable');await audit(pool,req,'quote.accepted','quote',req.params.id);res.json({success:true,data:q.rows[0]});}));
 router.get('/orders',asyncRoute(async(req,res)=>{const q=await pool.query('SELECT o.*,c.first_name,c.last_name FROM orders o JOIN customers c ON c.id=o.customer_id WHERE o.organization_id=$1 ORDER BY o.created_at DESC LIMIT 100',[org(req)]);res.json({success:true,data:q.rows});}));
 // ---- Orders: server-side totals, supplier cost, margin, order lines and pending bookings ----
-const SERVICE_TYPES=['flight','hotel','transfer','visa','tour','other'];
-const num=v=>Math.max(0,Number(v)||0);
-const r2=n=>Math.round((Number(n)||0)*100)/100;
 async function nextNumber(db,orgId,kind,prefix){
  const col={order:'order_seq',quote:'quote_seq',invoice:'invoice_seq'}[kind];
  const r=await db.query('UPDATE organizations SET '+col+'='+col+'+1 WHERE id=$1 RETURNING '+col+' AS n',[orgId]);
  return prefix+'-'+new Date().getFullYear()+'-'+String(r.rows[0].n).padStart(5,'0');
 }
 const stamp=prefix=>prefix+'-'+Date.now().toString(36).toUpperCase()+'-'+crypto.randomBytes(2).toString('hex').toUpperCase();
-function normalizeItem(i){
- const type=i.serviceType==='activity'?'tour':(SERVICE_TYPES.includes(i.serviceType)?i.serviceType:'other');
- return{type,description:String(i.description||'Travel service').slice(0,500),quantity:Math.max(.01,Number(i.quantity)||1),cost:num(i.unitCost),price:num(i.unitPrice),supplierId:i.supplierId||null,provider:String(i.provider||'manual').slice(0,40),offerId:i.providerOfferId?String(i.providerOfferId).slice(0,500):null,details:(i.details&&typeof i.details==='object')?i.details:{},startDate:dateOK(i.startDate)?i.startDate:null,endDate:dateOK(i.endDate)?i.endDate:null,travelerName:i.travelerName?String(i.travelerName).slice(0,200):null};
-}
-function computeTotals(items,tax,agencyFee,discount){
- const subtotal=r2(items.reduce((s,i)=>s+i.quantity*i.price,0)),costTotal=r2(items.reduce((s,i)=>s+i.quantity*i.cost,0));
- return{subtotal,costTotal,tax,agencyFee,discount,total:Math.max(0,r2(subtotal+tax+agencyFee-discount)),margin:r2(subtotal+agencyFee-discount-costTotal)};
-}
 async function insertOrderWithItems(db,{organizationId,customerId,quoteId,currency,items,t,notes,createdBy,agentId,source,externalRef,dueDate,status,amountPaid,margin}){
  const paid=num(amountPaid);
  const o=await db.query('INSERT INTO orders(organization_id,customer_id,quote_id,order_number,status,currency,total,amount_paid,balance_due,subtotal,tax,agency_fee,discount,cost_total,margin,source,external_ref,agent_id,due_date,notes,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21) RETURNING *',[organizationId,customerId,quoteId||null,await nextNumber(db,organizationId,'order','D'),status||'pending',currency,t.total,paid,r2(t.total-paid),t.subtotal,t.tax,t.agencyFee,t.discount,t.costTotal,margin===undefined?t.margin:margin,source||'pos',externalRef||null,agentId||null,dueDate||null,notes||null,createdBy||null]);
