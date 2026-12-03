@@ -91,6 +91,7 @@ CREATE TABLE IF NOT EXISTS quotes (
   status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','sent','accepted','rejected','expired','converted')),
   currency CHAR(3) NOT NULL DEFAULT 'USD',
   subtotal NUMERIC(14,2) NOT NULL DEFAULT 0,
+  agency_fee NUMERIC(14,2) NOT NULL DEFAULT 0,
   discount NUMERIC(14,2) NOT NULL DEFAULT 0,
   tax NUMERIC(14,2) NOT NULL DEFAULT 0,
   total NUMERIC(14,2) NOT NULL DEFAULT 0,
@@ -100,6 +101,7 @@ CREATE TABLE IF NOT EXISTS quotes (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   UNIQUE (organization_id, quote_number)
 );
+ALTER TABLE quotes ADD COLUMN IF NOT EXISTS agency_fee NUMERIC(14,2) NOT NULL DEFAULT 0;
 CREATE TABLE IF NOT EXISTS quote_items (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   quote_id UUID NOT NULL REFERENCES quotes(id) ON DELETE CASCADE,

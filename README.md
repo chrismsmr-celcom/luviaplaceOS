@@ -69,6 +69,7 @@ Read the full [POS deployment guide](pos/README.md) before configuring a live en
 | [Architecture](docs/ARCHITECTURE.md) | Application components, request flow and external services |
 | [Security](docs/SECURITY.md) | Authentication, tenant isolation, roles, provider credentials and production checklist |
 | [Testing](docs/TESTING.md) | Test commands, coverage limits and staging verification |
+| [Sales workflow and pilot](docs/SALES_WORKFLOW_AND_PILOT.md) | Sales calculations, product boundaries and agency pilot checklist |
 | [POS deployment](pos/README.md) | Supabase setup, Vercel variables, first agency and product boundaries |
 
 ## Security overview
