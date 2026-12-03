@@ -164,7 +164,7 @@ test('POS API prevents cross-agency customer, order and payment access', {
       method: 'POST',
       body: JSON.stringify({
         serviceType: 'hotel',
-        supplierId: supplierB.body.data.id,
+        supplierId: supplierA.body.data.id,
         startDate: '2027-03-10',
         endDate: '2027-03-12'
       })
