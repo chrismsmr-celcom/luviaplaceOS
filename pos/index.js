@@ -133,7 +133,7 @@ router.post('/auth/reset-password',asyncRoute(async(req,res)=>{
  });
  res.json({success:true});
 }));
-router.post('/auth/login',asyncRoute(async(req,res)=>{config();const b=req.body||{};if(!emailOK(b.email)||!b.password||!b.organizationSlug)throw fail(400,'organizationSlug, email and password required');const q=await pool.query('SELECT u.*,o.name AS organization_name,o.slug AS organization_slug FROM users u JOIN organizations o ON o.id=u.organization_id WHERE u.email=$1 AND o.slug=$2',[b.email.toLowerCase(),b.organizationSlug.toLowerCase()]);const u=q.rows[0];if(!u||!u.active||!(await bcrypt.compare(b.password,u.password_hash)))throw fail(401,'Invalid credentials');delete u.password_hash;res.json({success:true,user:u,token:token(u)});}));
+router.post('/auth/login',asyncRoute(async(req,res)=>{config();const b=req.body||{};if(!emailOK(b.email)||!b.password||!b.organizationSlug)throw fail(400,'organizationSlug, email and password required');const q=await pool.query('SELECT u.*,o.name AS organization_name,o.slug AS organization_slug,o.default_currency,o.country_code FROM users u JOIN organizations o ON o.id=u.organization_id WHERE u.email=$1 AND o.slug=$2',[b.email.toLowerCase(),b.organizationSlug.toLowerCase()]);const u=q.rows[0];if(!u||!u.active||!(await bcrypt.compare(b.password,u.password_hash)))throw fail(401,'Invalid credentials');delete u.password_hash;res.json({success:true,user:u,token:token(u)});}));
 // Jeton public Mapbox (pk.*) : conçu pour être exposé au navigateur. Restreignez-le à votre domaine dans le compte Mapbox.
 router.get('/config',(req,res)=>res.json({success:true,mapboxToken:process.env.MAPBOX_TOKEN||null}));
 router.use(auth);
@@ -295,7 +295,7 @@ router.get('/admin/overview',allow('owner','admin','manager'),asyncRoute(async(r
   pool.query("SELECT COUNT(*) FILTER (WHERE active=true)::int AS active,COUNT(*)::int AS total FROM users WHERE organization_id=$1",[o]),
   pool.query("SELECT status,COUNT(*)::int AS count FROM bookings WHERE organization_id=$1 AND created_at >= $2::date AND created_at < ($3::date + 1) GROUP BY status ORDER BY count DESC",args),
   pool.query("SELECT u.id,u.full_name,COUNT(*)::int AS orders,COALESCE(SUM(o.total),0)::numeric(14,2) AS revenue,COALESCE(SUM(o.margin),0)::numeric(14,2) AS margin FROM orders o LEFT JOIN users u ON u.id=o.agent_id AND u.organization_id=o.organization_id WHERE o.organization_id=$1 AND o.status NOT IN ('cancelled','refunded') AND o.created_at >= $2::date AND o.created_at < ($3::date + 1) GROUP BY u.id,u.full_name ORDER BY revenue DESC LIMIT 20",args),
-  pool.query("SELECT a.id,a.action,a.entity_type,a.entity_id,a.metadata,a.created_at,u.full_name AS actor_name FROM audit_logs a LEFT JOIN users u ON u.id=a.actor_id AND u.organization_id=a.organization_id WHERE a.organization_id=$1 ORDER BY a.created_at DESC LIMIT 8",[o]),
+  pool.query("SELECT a.id,a.action,a.entity_type,a.entity_id,a.created_at,u.full_name AS actor_name FROM audit_logs a LEFT JOIN users u ON u.id=a.actor_id AND u.organization_id=a.organization_id WHERE a.organization_id=$1 ORDER BY a.created_at DESC LIMIT 8",[o]),
   pool.query("SELECT COUNT(*)::int AS count FROM customers WHERE organization_id=$1",[o])
  ]);
  const conversion=Number(quotes.rows[0].total)?Math.round((Number(quotes.rows[0].accepted)+Number(quotes.rows[0].converted))/Number(quotes.rows[0].total)*100):0;
