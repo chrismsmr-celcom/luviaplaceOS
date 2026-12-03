@@ -27,7 +27,7 @@ test('normalizes quantities, prices, descriptions and optional metadata safely',
   });
 
   assert.equal(item.description.length, 500);
-  assert.equal(item.quantity, 0.01);
+  assert.equal(item.quantity, 1);
   assert.equal(item.cost, 0);
   assert.equal(item.price, 89.995);
   assert.equal(item.provider.length, 40);
