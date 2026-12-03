@@ -2,7 +2,12 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const { num, r2, normalizeItem, computeTotals } = require('../pos/sales-domain');
+const posSource = fs.readFileSync(path.join(__dirname, '..', 'pos', 'index.js'), 'utf8');
+const schemaSource = fs.readFileSync(path.join(__dirname, '..', 'pos', 'schema.sql'), 'utf8');
+const appSource = fs.readFileSync(path.join(__dirname, '..', 'pos', 'public', 'app.js'), 'utf8');
 
 test('normalizes supported travel service types and maps activity to tour', () => {
   assert.equal(normalizeItem({ serviceType: 'flight' }).type, 'flight');
@@ -84,4 +89,26 @@ test('does not produce a negative customer total when discount exceeds subtotal'
 
   assert.equal(totals.total, 0);
   assert.equal(totals.margin, -50);
+});
+
+test('quote API persists agency fees and restores them when converting to an order', () => {
+  assert.match(schemaSource, /agency_fee NUMERIC\(14,2\) NOT NULL DEFAULT 0/);
+  assert.match(posSource, /agencyFee=num\(b\.agencyFee\)/);
+  assert.match(posSource, /subtotal,discount,tax,agency_fee,total/);
+  assert.match(posSource, /agencyFee=num\(q\.rows\[0\]\.agency_fee\)/);
+  assert.match(posSource, /UPDATE quotes SET status='converted' WHERE id=\$1 AND organization_id=\$2/);
+});
+
+test('quote item reads are scoped to the authenticated organization', () => {
+  assert.match(posSource, /SELECT \* FROM quote_items WHERE quote_id=\$1 AND organization_id=\$2/);
+});
+
+test('sales workspace preserves manual service quantities through totals and API payloads', () => {
+  assert.match(appSource, /Number\(i\.quantity\|\|1\)\*Number\(i\.unitPrice\|\|0\)/);
+  assert.match(appSource, /quantity:Number\(i\.quantity\|\|1\)/);
+  assert.match(appSource, /quantity:q,unitCost:c,unitPrice:p/);
+});
+
+test('sales workspace sends agency fees separately from pass-through taxes on quotes', () => {
+  assert.match(appSource, /tax:t\.tax,agencyFee:t\.fee,discount:t\.discount/);
 });
