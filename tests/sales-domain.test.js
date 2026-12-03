@@ -49,6 +49,16 @@ test('normalizes valid dates and caps provider references and traveler names', (
   assert.equal(item.travelerName.length, 200);
 });
 
+test('rejects impossible calendar dates instead of normalizing them', () => {
+  const item = normalizeItem({
+    startDate: '2027-02-31',
+    endDate: '2027-13-10'
+  });
+
+  assert.equal(item.startDate, null);
+  assert.equal(item.endDate, null);
+});
+
 test('converts invalid and negative numeric inputs to zero', () => {
   assert.equal(num(-1), 0);
   assert.equal(num('not-a-number'), 0);

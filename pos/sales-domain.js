@@ -10,14 +10,19 @@ function r2(value) {
   return Math.round((Number(value) || 0) * 100) / 100;
 }
 
+function isValidDate(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return false;
+  }
+
+  const parsed = new Date(value + 'T00:00:00.000Z');
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
 function normalizeItem(item = {}) {
   const type = item.serviceType === 'activity'
     ? 'tour'
     : (SERVICE_TYPES.includes(item.serviceType) ? item.serviceType : 'other');
-
-  const dateOK = value => typeof value === 'string'
-    && /^\\d{4}-\\d{2}-\\d{2}$/.test(value)
-    && !Number.isNaN(Date.parse(value));
 
   return {
     type,
@@ -29,8 +34,8 @@ function normalizeItem(item = {}) {
     provider: String(item.provider || 'manual').slice(0, 40),
     offerId: item.providerOfferId ? String(item.providerOfferId).slice(0, 500) : null,
     details: item.details && typeof item.details === 'object' ? item.details : {},
-    startDate: dateOK(item.startDate) ? item.startDate : null,
-    endDate: dateOK(item.endDate) ? item.endDate : null,
+    startDate: isValidDate(item.startDate) ? item.startDate : null,
+    endDate: isValidDate(item.endDate) ? item.endDate : null,
     travelerName: item.travelerName ? String(item.travelerName).slice(0, 200) : null
   };
 }
