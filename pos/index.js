@@ -172,7 +172,7 @@ router.post('/quotes',asyncRoute(async(req,res)=>{
   const number=await nextNumber(db,org(req),'quote','DV');
   const q=await db.query('INSERT INTO quotes(organization_id,request_id,customer_id,quote_number,currency,subtotal,discount,tax,agency_fee,total,valid_until,notes,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING *',[org(req),b.requestId||null,b.customerId,number,currency,totals.subtotal,totals.discount,totals.tax,totals.agencyFee,totals.total,dateOK(b.validUntil)?b.validUntil:null,b.notes||null,req.user.id]);
   for(const item of items){
-   await db.query('INSERT INTO quote_items(organization_id,quote_id,description,service_type,supplier_id,quantity,unit_cost,unit_price,line_total,metadata) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',[org(req),q.rows[0].id,item.description,item.type,item.supplierId,item.quantity,item.cost,item.price,r2(item.quantity*item.price),item.details]);
+   await db.query('INSERT INTO quote_items(organization_id,quote_id,description,service_type,supplier_id,quantity,unit_cost,unit_price,line_total,metadata) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',[org(req),q.rows[0].id,item.description,item.type,item.supplierId,item.quantity,item.cost,item.price,r2(item.quantity*item.price),{...item.details,provider:item.provider,providerOfferId:item.offerId}]);
   }
   await audit(db,req,'quote.created','quote',q.rows[0].id,{total:totals.total,agencyFee:totals.agencyFee,lines:items.length});
   return q.rows[0];
@@ -207,7 +207,7 @@ router.post('/orders',asyncRoute(async(req,res)=>{
    const q=await db.query("SELECT * FROM quotes WHERE id=$1 AND organization_id=$2 AND status='accepted' FOR UPDATE",[b.quoteId,org(req)]);
    if(!q.rowCount)throw fail(409,'Only accepted quotes can be converted');if(q.rows[0].customer_id!==b.customerId)throw fail(409,'Quote customer does not match order customer');
    const qi=await db.query('SELECT * FROM quote_items WHERE quote_id=$1 AND organization_id=$2',[b.quoteId,org(req)]);
-   items=qi.rows.map(r=>normalizeItem({description:r.description,serviceType:r.service_type,quantity:r.quantity,unitCost:r.unit_cost,unitPrice:r.unit_price,supplierId:r.supplier_id,details:r.metadata}));
+   items=qi.rows.map(r=>normalizeItem({description:r.description,serviceType:r.service_type,quantity:r.quantity,unitCost:r.unit_cost,unitPrice:r.unit_price,supplierId:r.supplier_id,provider:r.metadata?.provider,providerOfferId:r.metadata?.providerOfferId,details:r.metadata}));
    tax=num(q.rows[0].tax);agencyFee=num(q.rows[0].agency_fee);discount=num(q.rows[0].discount);currency=q.rows[0].currency;quoteId=b.quoteId;
    await db.query("UPDATE quotes SET status='converted' WHERE id=$1 AND organization_id=$2",[b.quoteId,org(req)]);
   }else if(Array.isArray(b.items)&&b.items.length){
