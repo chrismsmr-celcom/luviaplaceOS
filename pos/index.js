@@ -11,7 +11,7 @@ const secret = process.env.POS_JWT_SECRET;
 const asyncRoute = fn => (req,res,next) => Promise.resolve(fn(req,res,next)).catch(next);
 const fail = (status,message) => Object.assign(new Error(message),{status});
 const emailOK = v => typeof v === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
-const dateOK = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v));
+const dateOK = isValidDate;
 const org = req => req.user.organizationId;
 function config(){ if(!process.env.DATABASE_URL) throw fail(503,'DATABASE_URL is missing'); if(!secret || secret.length<32) throw fail(503,'POS_JWT_SECRET must be at least 32 characters'); }
 function token(u){ return jwt.sign({sub:u.id,organizationId:u.organization_id,tokenVersion:Number(u.token_version||0)},secret,{expiresIn:process.env.POS_TOKEN_TTL||'12h',issuer:'luvia-pos'}); }
