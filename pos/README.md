@@ -2,7 +2,7 @@
 
 Luvia POS is the B2B travel-agency operations workspace. The API is mounted at `/api/pos/v1` and the workspace at `/pos`.
 
-For broader project context, see the root [README](../README.md), [architecture guide](../docs/ARCHITECTURE.md), [security guide](../docs/SECURITY.md) and [testing guide](../docs/TESTING.md).
+For broader project context, see the root [README](../README.md), [architecture guide](../docs/ARCHITECTURE.md), [security guide](../docs/SECURITY.md), [testing guide](../docs/TESTING.md) and [sales workflow and pilot guide](../docs/SALES_WORKFLOW_AND_PILOT.md).
 
 ## Requirements
 
