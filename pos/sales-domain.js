@@ -56,4 +56,4 @@ function computeTotals(items, tax, agencyFee, discount) {
   };
 }
 
-module.exports = { SERVICE_TYPES, num, r2, normalizeItem, computeTotals };
+module.exports = { SERVICE_TYPES, num, r2, isValidDate, normalizeItem, computeTotals };
