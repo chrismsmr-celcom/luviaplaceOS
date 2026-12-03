@@ -4,10 +4,20 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { num, r2, normalizeItem, computeTotals } = require('../pos/sales-domain');
+const { num, r2, isValidDate, normalizeItem, computeTotals } = require('../pos/sales-domain');
 const posSource = fs.readFileSync(path.join(__dirname, '..', 'pos', 'index.js'), 'utf8');
 const schemaSource = fs.readFileSync(path.join(__dirname, '..', 'pos', 'schema.sql'), 'utf8');
 const appSource = fs.readFileSync(path.join(__dirname, '..', 'pos', 'public', 'app.js'), 'utf8');
+
+test('validates real ISO calendar dates, including leap years', () => {
+  assert.equal(isValidDate('2028-02-29'), true);
+  assert.equal(isValidDate('2027-03-10'), true);
+  assert.equal(isValidDate('2027-02-29'), false);
+  assert.equal(isValidDate('2027-02-31'), false);
+  assert.equal(isValidDate('2027-13-10'), false);
+  assert.equal(isValidDate('2027-2-03'), false);
+  assert.equal(isValidDate('not-a-date'), false);
+});
 
 test('normalizes supported travel service types and maps activity to tour', () => {
   assert.equal(normalizeItem({ serviceType: 'flight' }).type, 'flight');
