@@ -57,11 +57,12 @@ test('POS API prevents cross-agency customer, order and payment access', {
     const orgB = organizations.rows.find(row => row.slug.startsWith('it-b-')).id;
 
     const users = await pool.query(
-      "INSERT INTO users(organization_id,full_name,email,password_hash,role) VALUES ($1,'Owner A',$2,'test-hash','owner'),($3,'Owner B',$4,'test-hash','owner') RETURNING id,organization_id",
-      [orgA, 'owner-a-' + Date.now() + '@example.test', orgB, 'owner-b-' + Date.now() + '@example.test']
+      "INSERT INTO users(organization_id,full_name,email,password_hash,role) VALUES ($1,'Owner A',$2,'test-hash','owner'),($3,'Owner B',$4,'test-hash','owner'),($1,'Agent A',$5,'test-hash','agent') RETURNING id,organization_id,role",
+      [orgA, 'owner-a-' + Date.now() + '@example.test', orgB, 'owner-b-' + Date.now() + '@example.test', 'agent-a-' + Date.now() + '@example.test']
     );
-    const userA = users.rows.find(row => row.organization_id === orgA);
-    const userB = users.rows.find(row => row.organization_id === orgB);
+    const userA = users.rows.find(row => row.organization_id === orgA && row.role === 'owner');
+    const userB = users.rows.find(row => row.organization_id === orgB && row.role === 'owner');
+    const agentA = users.rows.find(row => row.organization_id === orgA && row.role === 'agent');
 
     const customers = await pool.query(
       "INSERT INTO customers(organization_id,first_name,last_name,created_by) VALUES ($1,'Customer','A',$2),($3,'Customer','B',$4) RETURNING id,organization_id",
@@ -77,6 +78,7 @@ test('POS API prevents cross-agency customer, order and payment access', {
     );
     const tokenA = tokenFor(userA);
     const tokenB = tokenFor(userB);
+    const tokenAgentA = tokenFor(agentA);
 
     const listA = await request('/customers', tokenA);
     assert.equal(listA.status, 200);
@@ -115,6 +117,105 @@ test('POS API prevents cross-agency customer, order and payment access', {
     assert.equal(orderB.status, 201);
     const orderId = orderB.body.data.id;
 
+    const orderA = await request('/orders', tokenA, {
+      method: 'POST',
+      body: JSON.stringify({
+        customerId: customerA.id,
+        currency: 'USD',
+        items: [{ description: 'Agency A order', serviceType: 'other', unitCost: 4, unitPrice: 9 }]
+      })
+    });
+    assert.equal(orderA.status, 201);
+    const orderAId = orderA.body.data.id;
+
+    // Suppliers: list isolation and foreign-supplier rejection.
+    const supplierA = await request('/suppliers', tokenA, {
+      method: 'POST',
+      body: JSON.stringify({ name: 'Agency A Supplier', type: 'hotel' })
+    });
+    assert.equal(supplierA.status, 201);
+    const supplierB = await request('/suppliers', tokenB, {
+      method: 'POST',
+      body: JSON.stringify({ name: 'Agency B Supplier', type: 'airline' })
+    });
+    assert.equal(supplierB.status, 201);
+
+    const suppliersA = await request('/suppliers', tokenA);
+    assert.equal(suppliersA.status, 200);
+    assert.ok(suppliersA.body.data.some(row => row.id === supplierA.body.data.id));
+    assert.ok(!suppliersA.body.data.some(row => row.id === supplierB.body.data.id));
+
+    // Team membership must not reveal users belonging to the other agency.
+    const teamA = await request('/team', tokenA);
+    assert.equal(teamA.status, 200);
+    assert.ok(teamA.body.data.some(row => row.id === userA.id));
+    assert.ok(!teamA.body.data.some(row => row.id === userB.id));
+
+    const agentTeamAccess = await request('/team', tokenAgentA);
+    assert.equal(agentTeamAccess.status, 403);
+    const agentInvoiceAccess = await request('/orders/' + orderAId + '/invoices', tokenAgentA, {
+      method: 'POST',
+      body: JSON.stringify({})
+    });
+    assert.equal(agentInvoiceAccess.status, 403);
+
+    // A foreign order or supplier cannot be used to create a booking.
+    const foreignBooking = await request('/orders/' + orderId + '/bookings', tokenA, {
+      method: 'POST',
+      body: JSON.stringify({
+        serviceType: 'hotel',
+        supplierId: supplierB.body.data.id,
+        startDate: '2027-03-10',
+        endDate: '2027-03-12'
+      })
+    });
+    assert.equal(foreignBooking.status, 404);
+
+    const foreignSupplierBooking = await request('/orders/' + orderAId + '/bookings', tokenA, {
+      method: 'POST',
+      body: JSON.stringify({
+        serviceType: 'hotel',
+        supplierId: supplierB.body.data.id,
+        startDate: '2027-03-10',
+        endDate: '2027-03-12'
+      })
+    });
+    assert.equal(foreignSupplierBooking.status, 404);
+
+    const bookingB = await request('/orders/' + orderId + '/bookings', tokenB, {
+      method: 'POST',
+      body: JSON.stringify({
+        serviceType: 'hotel',
+        supplierId: supplierB.body.data.id,
+        startDate: '2027-03-10',
+        endDate: '2027-03-12',
+        travelerName: 'Agency B traveler'
+      })
+    });
+    assert.equal(bookingB.status, 201);
+
+    const patchForeignBooking = await request('/bookings/' + bookingB.body.data.id, tokenA, {
+      method: 'PATCH',
+      body: JSON.stringify({ status: 'confirmed' })
+    });
+    assert.equal(patchForeignBooking.status, 404);
+
+    // Invoices must remain private and cannot be issued against a foreign order.
+    const invoiceB = await request('/orders/' + orderId + '/invoices', tokenB, {
+      method: 'POST',
+      body: JSON.stringify({ dueDate: '2027-03-20' })
+    });
+    assert.equal(invoiceB.status, 201);
+    const invoicesA = await request('/invoices', tokenA);
+    assert.equal(invoicesA.status, 200);
+    assert.ok(!invoicesA.body.data.some(row => row.id === invoiceB.body.data.id));
+
+    const foreignInvoice = await request('/orders/' + orderId + '/invoices', tokenA, {
+      method: 'POST',
+      body: JSON.stringify({})
+    });
+    assert.equal(foreignInvoice.status, 404);
+
     const readForeignOrder = await request('/orders/' + orderId, tokenA);
     assert.equal(readForeignOrder.status, 404);
 
@@ -123,6 +224,26 @@ test('POS API prevents cross-agency customer, order and payment access', {
       body: JSON.stringify({ amount: 1, method: 'cash' })
     });
     assert.equal(payForeignOrder.status, 404);
+
+    const paymentB = await request('/orders/' + orderId + '/payments', tokenB, {
+      method: 'POST',
+      body: JSON.stringify({ amount: 1, method: 'cash', reference: 'integration-test' })
+    });
+    assert.equal(paymentB.status, 201);
+
+    // Audit events are recorded under the organization and actor that caused them.
+    const auditA = await pool.query(
+      'SELECT action, actor_id FROM audit_logs WHERE organization_id=$1',
+      [orgA]
+    );
+    const auditB = await pool.query(
+      'SELECT action, actor_id FROM audit_logs WHERE organization_id=$1',
+      [orgB]
+    );
+    assert.ok(auditA.rows.length > 0);
+    assert.ok(auditB.rows.length > 0);
+    assert.ok(auditA.rows.every(row => row.actor_id === userA.id));
+    assert.ok(auditB.rows.every(row => row.actor_id === userB.id));
   } finally {
     if (organizationIds.length) {
       await pool.query('DELETE FROM organizations WHERE id = ANY($1::uuid[])', [organizationIds]);
