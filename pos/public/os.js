@@ -75,7 +75,7 @@ const NAV_SECTIONS = [
     ['expenses','Dépenses',null], ['financial-reports','Rapports financiers',null]
   ]},
   { id:'agency', icon:'building', title:'Gestion de l’agence', hint:'Équipe et opérations internes', items:[
-    ['team','Membres de l’équipe','settings'], ['invitations','Invitations',null], ['roles','Rôles et permissions',null],
+    ['team','Membres de l’équipe','settings'], ['operations','Contrôle opérationnel','admin-control'], ['roles','Rôles et permissions','roles'], ['activity-log','Journal d’activité','activity-log'], ['invitations','Invitations',null],
     ['documents','Documents',null], ['tickets','Billets',null], ['vouchers','Bons de réservation',null],
     ['agency-invoices','Factures',null], ['customer-documents','Documents clients',null]
   ]},
@@ -102,7 +102,7 @@ const NAV_SECTIONS = [
     ['report-issue','Signaler un problème',null], ['changelog','Nouveautés',null]
   ]}
 ];
-const ACTIVE_ROUTES = new Set(['dashboard','historique','search','crm','devis','factures','settings']);
+const ACTIVE_ROUTES = new Set(['dashboard','historique','search','crm','devis','factures','settings','admin-control','roles','activity-log']);
 function sidebarModeLabel(){return SIDE_MODE==='expanded'?'Réduire le menu':SIDE_MODE==='collapsed'?'Déployer au survol':'Fixer le menu ouvert';}
 function cycleSidebarMode(){
   SIDE_MODE = SIDE_MODE==='expanded'?'collapsed':SIDE_MODE==='collapsed'?'expand-on-hover':'expanded';
@@ -118,9 +118,11 @@ function buildSide(){
   const sectionHTML = s => {
     const active = s.items.some(i => i[2] && location.hash === '#/'+i[2] || i[2] && location.hash.startsWith('#/'+i[2]+'/'));
     const children = s.items.map(i => {
-      const enabled = !!i[2] || i[3]==='mail';
-      const action = i[3]==='mail' ? 'data-mail="1"' : i[2] ? `data-to="${i[2]}"` : 'disabled aria-disabled="true"';
-      return `<button class="sb-s" data-nav-id="${i[0]}" ${action} title="${enabled?'': 'Fonctionnalité non disponible dans cette version'}">${i[3]==='plus'?ic('plus',13):''}${i[1]}${!enabled?'<small>À venir</small>':''}</button>`;
+      const gates = {'admin-control':['owner','admin','manager'],'roles':['owner','admin'],'activity-log':['owner','admin']};
+      const allowed = !gates[i[2]] || gates[i[2]].includes(me.role);
+      const enabled = (!!i[2] || i[3]==='mail') && allowed;
+      const action = i[3]==='mail' ? 'data-mail="1"' : enabled && i[2] ? `data-to="${i[2]}"` : 'disabled aria-disabled="true"';
+      return `<button class="sb-s" data-nav-id="${i[0]}" ${action} title="${enabled?'': allowed?'Fonctionnalité non disponible dans cette version':'Accès réservé à un rôle autorisé'}" ${allowed?'':'hidden'}>${i[3]==='plus'?ic('plus',13):''}${i[1]}${!enabled?'<small>À venir</small>':''}</button>`;
     }).join('');
     return `<section class="sb-section ${active?'open':''}" data-section="${s.id}">
       <button class="sb-i sb-section-toggle" type="button" data-grp title="${s.title}" aria-label="${s.title}" aria-expanded="${active?'true':'false'}">
