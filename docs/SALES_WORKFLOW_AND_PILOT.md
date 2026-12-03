@@ -15,7 +15,7 @@ This guide defines the minimum commercial workflow for an agency using LuviaPlac
 7. Create or update booking records as supplier confirmation progresses.
 8. Issue an invoice and review outstanding balances and sales reports.
 
-The API currently supports quotes, orders, order items, payment records, booking records, invoices, and LiteAPI rate search. The unified sales workspace UI from PR #10 is not part of `main`; that PR is not mergeable as-is and must be reviewed and ported against the current security-hardened branch.
+The API currently supports quotes, orders, order items, payment records, booking records, invoices, and LiteAPI rate search. The current `main` branch already contains a unified sales workspace UI. The older PR #10 is not mergeable as-is; do not merge its stale branch wholesale. Review any remaining changes individually against the current security-hardened branch.
 
 ## Commercial calculation rules
 
