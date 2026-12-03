@@ -17,11 +17,12 @@ The repository is a single Node.js application rather than a collection of indep
 | `server.js` | Express application, public website/API routes, provider integration endpoints and static asset serving |
 | `public/` | Public website assets |
 | `pos/index.js` | POS API, authentication, authorization, agency operations and supplier-search integration |
+| `pos/sales-domain.js` | Shared POS line normalization, totals and agency-margin calculations |
 | `pos/public/` | POS workspace frontend |
 | `pos/counter/` | Counter interface assets |
 | `pos/schema.sql` | PostgreSQL schema and incremental database setup |
 | `scripts/prepare-vercel.js` | Prepares static assets for the Vercel deployment layout |
-| `tests/` | Automated source-level regression checks |
+| `tests/` | Sales-domain unit tests, source-level regression checks and opt-in PostgreSQL HTTP integration tests |
 
 ## Runtime and data flow
 
