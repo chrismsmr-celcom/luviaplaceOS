@@ -1,0 +1,133 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const databaseUrl = process.env.POS_TEST_DATABASE_URL;
+const explicitlyAllowed = process.env.POS_TEST_ALLOW_DATABASE_WRITES === '1';
+
+test('POS API prevents cross-agency customer, order and payment access', {
+  skip: !databaseUrl || !explicitlyAllowed
+    ? 'Set POS_TEST_DATABASE_URL and POS_TEST_ALLOW_DATABASE_WRITES=1 for an isolated test database.'
+    : false
+}, async t => {
+  // This test writes and removes fixture rows. Never point it at production.
+  process.env.DATABASE_URL = databaseUrl;
+  process.env.POS_JWT_SECRET = 'luvia-pos-integration-secret-at-least-32-chars';
+
+  const express = require('express');
+  const jwt = require('jsonwebtoken');
+  const { Pool } = require('pg');
+  const router = require('../pos/index');
+
+  const pool = new Pool({
+    connectionString: databaseUrl,
+    ssl: databaseUrl.includes('localhost') ? false : { rejectUnauthorized: false },
+    options: '-c search_path=pos,public',
+    max: 2
+  });
+
+  const app = express();
+  app.use(express.json());
+  app.use('/api/pos/v1', router);
+  const server = app.listen(0);
+  await new Promise(resolve => server.once('listening', resolve));
+  const base = 'http://127.0.0.1:' + server.address().port + '/api/pos/v1';
+
+  let organizationIds = [];
+  const request = async (path, token, options = {}) => {
+    const response = await fetch(base + path, {
+      ...options,
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer ' + token,
+        ...(options.headers || {})
+      }
+    });
+    return { status: response.status, body: await response.json().catch(() => ({})) };
+  };
+
+  try {
+    const organizations = await pool.query(
+      "INSERT INTO organizations(name,slug,country_code,default_currency) VALUES ('Integration Agency A',$1,'CD','USD'),('Integration Agency B',$2,'CD','USD') RETURNING id,slug",
+      ['it-a-' + Date.now(), 'it-b-' + Date.now()]
+    );
+    organizationIds = organizations.rows.map(row => row.id);
+    const orgA = organizations.rows.find(row => row.slug.startsWith('it-a-')).id;
+    const orgB = organizations.rows.find(row => row.slug.startsWith('it-b-')).id;
+
+    const users = await pool.query(
+      "INSERT INTO users(organization_id,full_name,email,password_hash,role) VALUES ($1,'Owner A',$2,'test-hash','owner'),($3,'Owner B',$4,'test-hash','owner') RETURNING id,organization_id",
+      [orgA, 'owner-a-' + Date.now() + '@example.test', orgB, 'owner-b-' + Date.now() + '@example.test']
+    );
+    const userA = users.rows.find(row => row.organization_id === orgA);
+    const userB = users.rows.find(row => row.organization_id === orgB);
+
+    const customers = await pool.query(
+      "INSERT INTO customers(organization_id,first_name,last_name,created_by) VALUES ($1,'Customer','A',$2),($3,'Customer','B',$4) RETURNING id,organization_id",
+      [orgA, userA.id, orgB, userB.id]
+    );
+    const customerA = customers.rows.find(row => row.organization_id === orgA);
+    const customerB = customers.rows.find(row => row.organization_id === orgB);
+    const secret = process.env.POS_JWT_SECRET;
+    const tokenFor = user => jwt.sign(
+      { sub: user.id, organizationId: user.organization_id, tokenVersion: 0 },
+      secret,
+      { expiresIn: '5m', issuer: 'luvia-pos' }
+    );
+    const tokenA = tokenFor(userA);
+    const tokenB = tokenFor(userB);
+
+    const listA = await request('/customers', tokenA);
+    assert.equal(listA.status, 200);
+    assert.ok(listA.body.data.some(customer => customer.id === customerA.id));
+    assert.ok(!listA.body.data.some(customer => customer.id === customerB.id));
+
+    const patchForeignCustomer = await request('/customers/' + customerB.id, tokenA, {
+      method: 'PATCH', body: JSON.stringify({ firstName: 'Tampered' })
+    });
+    assert.equal(patchForeignCustomer.status, 404);
+
+    const foreignRequest = await request('/travel-requests', tokenA, {
+      method: 'POST',
+      body: JSON.stringify({ customerId: customerB.id, requestType: 'flight' })
+    });
+    assert.equal(foreignRequest.status, 404);
+
+    const foreignQuote = await request('/quotes', tokenA, {
+      method: 'POST',
+      body: JSON.stringify({
+        customerId: customerB.id,
+        currency: 'USD',
+        items: [{ description: 'Must not be linked', serviceType: 'other', unitPrice: 10 }]
+      })
+    });
+    assert.equal(foreignQuote.status, 404);
+
+    const orderB = await request('/orders', tokenB, {
+      method: 'POST',
+      body: JSON.stringify({
+        customerId: customerB.id,
+        currency: 'USD',
+        items: [{ description: 'Agency B order', serviceType: 'other', unitCost: 5, unitPrice: 10 }]
+      })
+    });
+    assert.equal(orderB.status, 201);
+    const orderId = orderB.body.data.id;
+
+    const readForeignOrder = await request('/orders/' + orderId, tokenA);
+    assert.equal(readForeignOrder.status, 404);
+
+    const payForeignOrder = await request('/orders/' + orderId + '/payments', tokenA, {
+      method: 'POST',
+      body: JSON.stringify({ amount: 1, method: 'cash' })
+    });
+    assert.equal(payForeignOrder.status, 404);
+  } finally {
+    if (organizationIds.length) {
+      await pool.query('DELETE FROM organizations WHERE id = ANY($1::uuid[])', [organizationIds]);
+    }
+    await new Promise(resolve => server.close(resolve));
+    await pool.end();
+  }
+});
