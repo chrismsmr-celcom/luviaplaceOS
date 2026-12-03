@@ -45,7 +45,7 @@ POS_TEST_ALLOW_DATABASE_WRITES=1 \
 npm test
 ```
 
-The target database must already have the complete `pos/schema.sql` applied. The test creates two temporary agencies, users, customers and an order, then verifies that one agency cannot list, modify or create records against the other agency's customers, or read/pay the other agency's order. It removes the fixture agencies at the end.
+The target database must already have the complete `pos/schema.sql` applied. The test creates two temporary agencies, users, customers, suppliers and an order, then exercises customer, supplier, team, booking, invoice, order and payment endpoints over HTTP. It verifies that one agency cannot see or modify the other agency's records, cannot attach a foreign supplier or booking to a foreign order, and cannot issue an invoice or payment against another agency's order. It also checks that audit events are attributed to the correct organization and actor. It removes the fixture agencies at the end.
 
 **Safety:** use a disposable test database or isolated staging project only. The explicit opt-in flag is a second guard, not permission to use production. This test does not apply migrations and does not cover every resource or permission.
 
