@@ -273,6 +273,71 @@ router.patch('/bookings/:id',asyncRoute(async(req,res)=>{
  res.json({success:true,data:q.rows[0]});
 }));
 
+/* ---------- agency operational control ---------- */
+const ROLE_PERMISSIONS = [
+ {role:'owner',label:'Propriétaire',permissions:['dashboard.view','reports.view','team.view','team.manage','roles.manage','audit.view','sales.manage','finance.manage','settings.manage']},
+ {role:'admin',label:'Administrateur',permissions:['dashboard.view','reports.view','team.view','team.manage','roles.manage','audit.view','sales.manage','finance.manage']},
+ {role:'manager',label:'Responsable',permissions:['dashboard.view','reports.view','team.view','sales.manage']},
+ {role:'agent',label:'Agent',permissions:['dashboard.view','sales.manage']},
+ {role:'accountant',label:'Comptable',permissions:['dashboard.view','reports.view','finance.manage']}
+];
+router.get('/roles',allow('owner','admin'),asyncRoute(async(req,res)=>{
+ res.json({success:true,roles:ROLE_PERMISSIONS,assignableRoles:req.user.role==='owner'?['admin','manager','agent','accountant']:['manager','agent','accountant']});
+}));
+router.get('/admin/overview',allow('owner','admin','manager'),asyncRoute(async(req,res)=>{
+ const to=dateOK(req.query.to)?req.query.to:new Date().toISOString().slice(0,10);
+ const from=dateOK(req.query.from)?req.query.from:new Date(Date.parse(to+'T12:00:00Z')-29*86400000).toISOString().slice(0,10);
+ if(from>to)throw fail(400,'La date de début doit précéder la date de fin.');
+ const o=org(req),args=[o,from,to];
+ const [sales,quotes,team,bookings,agents,activity,customers]=await Promise.all([
+  pool.query("SELECT COUNT(*)::int AS orders,COALESCE(SUM(total),0)::numeric(14,2) AS revenue,COALESCE(SUM(amount_paid),0)::numeric(14,2) AS recorded_paid,COALESCE(SUM(balance_due),0)::numeric(14,2) AS outstanding,COALESCE(SUM(margin),0)::numeric(14,2) AS margin,COUNT(*) FILTER (WHERE margin IS NULL)::int AS orders_without_margin FROM orders WHERE organization_id=$1 AND status NOT IN ('cancelled','refunded') AND created_at >= $2::date AND created_at < ($3::date + 1)",args),
+  pool.query("SELECT COUNT(*)::int AS total,COUNT(*) FILTER (WHERE status='accepted')::int AS accepted,COUNT(*) FILTER (WHERE status='rejected')::int AS rejected,COUNT(*) FILTER (WHERE status='converted')::int AS converted FROM quotes WHERE organization_id=$1 AND created_at >= $2::date AND created_at < ($3::date + 1)",args),
+  pool.query("SELECT COUNT(*) FILTER (WHERE active=true)::int AS active,COUNT(*)::int AS total FROM users WHERE organization_id=$1",[o]),
+  pool.query("SELECT status,COUNT(*)::int AS count FROM bookings WHERE organization_id=$1 AND created_at >= $2::date AND created_at < ($3::date + 1) GROUP BY status ORDER BY count DESC",args),
+  pool.query("SELECT u.id,u.full_name,COUNT(*)::int AS orders,COALESCE(SUM(o.total),0)::numeric(14,2) AS revenue,COALESCE(SUM(o.margin),0)::numeric(14,2) AS margin FROM orders o LEFT JOIN users u ON u.id=o.agent_id AND u.organization_id=o.organization_id WHERE o.organization_id=$1 AND o.status NOT IN ('cancelled','refunded') AND o.created_at >= $2::date AND o.created_at < ($3::date + 1) GROUP BY u.id,u.full_name ORDER BY revenue DESC LIMIT 20",args),
+  pool.query("SELECT a.id,a.action,a.entity_type,a.entity_id,a.metadata,a.created_at,u.full_name AS actor_name FROM audit_logs a LEFT JOIN users u ON u.id=a.actor_id AND u.organization_id=a.organization_id WHERE a.organization_id=$1 ORDER BY a.created_at DESC LIMIT 8",[o]),
+  pool.query("SELECT COUNT(*)::int AS count FROM customers WHERE organization_id=$1",[o])
+ ]);
+ const conversion=Number(quotes.rows[0].total)?Math.round((Number(quotes.rows[0].accepted)+Number(quotes.rows[0].converted))/Number(quotes.rows[0].total)*100):0;
+ res.json({success:true,period:{from,to},currencyNote:'Les montants sont exprimés dans la devise de l’agence. Les dossiers sans coût fournisseur renseigné ne contribuent pas à la marge.',metrics:{...sales.rows[0],quotes:quotes.rows[0].total,acceptedQuotes:quotes.rows[0].accepted,quoteConversion:conversion,activeUsers:team.rows[0].active,totalUsers:team.rows[0].total,customers:customers.rows[0].count},bookingsByStatus:bookings.rows,byAgent:agents.rows,recentActivity:activity.rows});
+}));
+router.get('/audit-logs',allow('owner','admin'),asyncRoute(async(req,res)=>{
+ const limit=Math.min(100,Math.max(1,Number.parseInt(req.query.limit,10)||50));
+ const action=String(req.query.action||'').trim().slice(0,80),entityType=String(req.query.entityType||'').trim().slice(0,50);
+ const from=dateOK(req.query.from)?req.query.from:null,to=dateOK(req.query.to)?req.query.to:null;
+ if(from&&to&&from>to)throw fail(400,'La date de début doit précéder la date de fin.');
+ const q=await pool.query("SELECT a.id,a.action,a.entity_type,a.entity_id,a.metadata,a.created_at,u.full_name AS actor_name FROM audit_logs a LEFT JOIN users u ON u.id=a.actor_id AND u.organization_id=a.organization_id WHERE a.organization_id=$1 AND ($2='' OR a.action ILIKE '%'||$2||'%') AND ($3='' OR a.entity_type=$3) AND ($4::date IS NULL OR a.created_at >= $4::date) AND ($5::date IS NULL OR a.created_at < ($5::date + 1)) ORDER BY a.created_at DESC,a.id DESC LIMIT $6",[org(req),action,entityType,from,to,limit]);
+ res.json({success:true,data:q.rows,limit});
+}));
+router.patch('/team/:id/role',allow('owner','admin'),asyncRoute(async(req,res)=>{
+ const role=String(req.body?.role||'');
+ if(!['admin','manager','agent','accountant'].includes(role))throw fail(400,'Rôle non valide.');
+ if(req.params.id===req.user.id)throw fail(409,'Vous ne pouvez pas modifier votre propre rôle.');
+ const result=await tx(async db=>{
+  const target=await db.query('SELECT id,role FROM users WHERE id=$1 AND organization_id=$2 FOR UPDATE',[req.params.id,org(req)]);
+  if(!target.rowCount)throw fail(404,'Membre introuvable.');
+  if(target.rows[0].role==='owner')throw fail(403,'Le rôle propriétaire ne peut pas être modifié depuis cette interface.');
+  if(req.user.role!=='owner'&&(target.rows[0].role==='admin'||role==='admin'))throw fail(403,'Seul le propriétaire peut attribuer ou modifier un rôle administrateur.');
+  const updated=await db.query('UPDATE users SET role=$1,token_version=token_version+1 WHERE id=$2 AND organization_id=$3 RETURNING id,full_name,email,role,active,created_at',[role,req.params.id,org(req)]);
+  await audit(db,req,'team_member.role_changed','user',req.params.id,{previousRole:target.rows[0].role,newRole:role});
+  return updated.rows[0];
+ });
+ res.json({success:true,data:result});
+}));
+router.patch('/team/:id/status',allow('owner','admin'),asyncRoute(async(req,res)=>{
+ if(typeof req.body?.active!=='boolean')throw fail(400,'Le statut actif doit être un booléen.');
+ if(req.params.id===req.user.id)throw fail(409,'Vous ne pouvez pas désactiver votre propre compte.');
+ const result=await tx(async db=>{
+  const target=await db.query('SELECT id,role,active FROM users WHERE id=$1 AND organization_id=$2 FOR UPDATE',[req.params.id,org(req)]);
+  if(!target.rowCount)throw fail(404,'Membre introuvable.');
+  if(target.rows[0].role==='owner')throw fail(403,'Le compte propriétaire ne peut pas être désactivé depuis cette interface.');
+  if(req.user.role!=='owner'&&target.rows[0].role==='admin')throw fail(403,'Seul le propriétaire peut modifier le statut d’un administrateur.');
+  const updated=await db.query('UPDATE users SET active=$1,token_version=token_version+1 WHERE id=$2 AND organization_id=$3 RETURNING id,full_name,email,role,active,created_at',[req.body.active,req.params.id,org(req)]);
+  await audit(db,req,'team_member.status_changed','user',req.params.id,{previousActive:target.rows[0].active,active:req.body.active});
+  return updated.rows[0];
+ });
+ res.json({success:true,data:result});
+}));
 router.get('/team',allow('owner','admin','manager'),asyncRoute(async(req,res)=>{const q=await pool.query('SELECT id,full_name,email,role,active,created_at FROM users WHERE organization_id=$1 ORDER BY created_at',[org(req)]);res.json({success:true,data:q.rows});}));
 router.post('/team',allow('owner','admin'),asyncRoute(async(req,res)=>{const b=req.body||{};if(!b.fullName||!emailOK(b.email)||typeof b.password!=='string'||b.password.length<12||!['admin','manager','agent','accountant'].includes(b.role))throw fail(400,'Full name, valid email, password (12+ chars) and valid role required');const hash=await bcrypt.hash(b.password,12);const q=await pool.query('INSERT INTO users(organization_id,full_name,email,password_hash,role) VALUES($1,$2,$3,$4,$5) RETURNING id,full_name,email,role,active,created_at',[org(req),b.fullName,b.email.toLowerCase(),hash,b.role]);await audit(pool,req,'team_member.created','user',q.rows[0].id,{role:b.role});res.status(201).json({success:true,data:q.rows[0]});}));
 router.get('/invoices',asyncRoute(async(req,res)=>{const q=await pool.query('SELECT i.*,o.order_number,c.first_name,c.last_name FROM invoices i JOIN orders o ON o.id=i.order_id JOIN customers c ON c.id=o.customer_id WHERE i.organization_id=$1 ORDER BY i.issued_at DESC LIMIT 100',[org(req)]);res.json({success:true,data:q.rows});}));
