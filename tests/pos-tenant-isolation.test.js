@@ -31,6 +31,11 @@ test('API date validation uses strict calendar checks for all date-based routes'
     /if\(b\.endDate&&!dateOK\(b\.endDate\)\)/,
     /b\.endDate<b\.startDate/
   ]);
+  assertTenantScoped('patch', '/bookings/:id', [
+    /if\(b\.startDate&&!dateOK\(b\.startDate\)\)/,
+    /if\(b\.endDate&&!dateOK\(b\.endDate\)\)/,
+    /b\.endDate<b\.startDate/
+  ]);
 });
 
 test('customer reads and writes are scoped to the authenticated organization', () => {
