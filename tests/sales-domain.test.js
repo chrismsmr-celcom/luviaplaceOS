@@ -95,6 +95,8 @@ test('quote API persists agency fees and restores them when converting to an ord
   assert.match(schemaSource, /agency_fee NUMERIC\(14,2\) NOT NULL DEFAULT 0/);
   assert.match(posSource, /agencyFee=num\(b\.agencyFee\)/);
   assert.match(posSource, /subtotal,discount,tax,agency_fee,total/);
+  assert.match(posSource, /\.\.\.item\.details,provider:item\.provider,providerOfferId:item\.offerId/);
+  assert.match(posSource, /provider:r\.metadata\?\.provider,providerOfferId:r\.metadata\?\.providerOfferId/);
   assert.match(posSource, /agencyFee=num\(q\.rows\[0\]\.agency_fee\)/);
   assert.match(posSource, /UPDATE quotes SET status='converted' WHERE id=\$1 AND organization_id=\$2/);
 });
