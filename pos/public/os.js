@@ -75,7 +75,7 @@ const NAV_SECTIONS = [
     ['expenses','Dépenses',null], ['financial-reports','Rapports financiers',null]
   ]},
   { id:'agency', icon:'building', title:'Gestion de l’agence', hint:'Équipe et opérations internes', items:[
-    ['team','Membres de l’équipe','settings'], ['operations','Contrôle opérationnel','admin-control'], ['roles','Rôles et permissions','roles'], ['activity-log','Journal d’activité','activity-log'], ['invitations','Invitations',null],
+    ['team','Membres de l’équipe','settings'], ['admin-control','Contrôle opérationnel','admin-control'], ['roles','Rôles et permissions','roles'], ['activity-log','Journal d’activité','activity-log'], ['invitations','Invitations',null],
     ['documents','Documents',null], ['tickets','Billets',null], ['vouchers','Bons de réservation',null],
     ['agency-invoices','Factures',null], ['customer-documents','Documents clients',null]
   ]},
