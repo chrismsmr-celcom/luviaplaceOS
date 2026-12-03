@@ -4,7 +4,7 @@ const jwt = require('jsonwebtoken');
 const { Pool } = require('pg');
 const crypto = require('crypto');
 const nodemailer = require('nodemailer');
-const { SERVICE_TYPES, num, r2, normalizeItem, computeTotals } = require('./sales-domain');
+const { SERVICE_TYPES, num, r2, isValidDate, normalizeItem, computeTotals } = require('./sales-domain');
 const router = express.Router();
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.DATABASE_URL && !process.env.DATABASE_URL.includes('localhost') ? { rejectUnauthorized: false } : false, options: '-c search_path=pos,public', max: 1, idleTimeoutMillis: 10000, connectionTimeoutMillis: 10000, allowExitOnIdle: true });
 const secret = process.env.POS_JWT_SECRET;
@@ -249,7 +249,21 @@ router.get('/reports/sales',allow('owner','admin','manager','accountant'),asyncR
  res.json({success:true,period:{from,to},currencyNote:'Amounts are summed as stored; use one currency per agency until FX is configured.',summary:sum.rows[0],byAgent:byAgent.rows,byServiceType:byType.rows,bySource:bySource.rows});
 }));
 router.post('/orders/:id/payments',allow('owner','admin','manager','accountant'),asyncRoute(async(req,res)=>{const b=req.body||{},amount=Number(b.amount);if(!Number.isFinite(amount)||amount<=0||!['cash','bank_transfer','mobile_money','card','other'].includes(b.method))throw fail(400,'Valid amount and payment method required');const p=await tx(async db=>{const o=await db.query('SELECT * FROM orders WHERE id=$1 AND organization_id=$2 FOR UPDATE',[req.params.id,org(req)]);if(!o.rowCount)throw fail(404,'Order not found');if(['cancelled','refunded'].includes(o.rows[0].status))throw fail(409,'Cannot take payment on a '+o.rows[0].status+' order');if(amount>Number(o.rows[0].balance_due))throw fail(409,'Payment exceeds balance due');const x=await db.query('INSERT INTO payments(organization_id,order_id,amount,currency,method,reference,received_by,notes) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *',[org(req),req.params.id,amount,o.rows[0].currency,b.method,b.reference||null,req.user.id,b.notes||null]);const paid=Number(o.rows[0].amount_paid)+amount,balance=Number((Number(o.rows[0].total)-paid).toFixed(2));await db.query("UPDATE orders SET amount_paid=$1,balance_due=$2,status=CASE WHEN $2::numeric=0 AND status='pending' THEN 'confirmed' ELSE status END WHERE id=$3",[paid,balance,req.params.id]);await audit(db,req,'payment.received','payment',x.rows[0].id,{amount});return x.rows[0];});res.status(201).json({success:true,data:p});}));
-router.post('/orders/:id/bookings',asyncRoute(async(req,res)=>{const b=req.body||{};if(!['flight','hotel','transfer','visa','tour','other'].includes(b.serviceType))throw fail(400,'Valid serviceType required');if(b.supplierId){const s=await pool.query('SELECT id FROM suppliers WHERE id=$1 AND organization_id=$2',[b.supplierId,org(req)]);if(!s.rowCount)throw fail(404,'Supplier not found');}const q=await pool.query('INSERT INTO bookings(organization_id,order_id,supplier_id,service_type,provider,provider_reference,status,start_date,end_date,traveler_name,details) SELECT $1,id,$3,$4,$5,$6,$7,$8,$9,$10,$11 FROM orders WHERE id=$2 AND organization_id=$1 RETURNING *',[org(req),req.params.id,b.supplierId||null,b.serviceType,b.provider||'manual',b.providerReference||null,b.status||'pending',b.startDate||null,b.endDate||null,b.travelerName||null,b.details||{}]);if(!q.rowCount)throw fail(404,'Order not found');await audit(pool,req,'booking.created','booking',q.rows[0].id);res.status(201).json({success:true,data:q.rows[0]});}));
+router.post('/orders/:id/bookings',asyncRoute(async(req,res)=>{
+ const b=req.body||{};
+ if(!['flight','hotel','transfer','visa','tour','other'].includes(b.serviceType))throw fail(400,'Valid serviceType required');
+ if(b.startDate&&!dateOK(b.startDate))throw fail(400,'Invalid startDate');
+ if(b.endDate&&!dateOK(b.endDate))throw fail(400,'Invalid endDate');
+ if(b.startDate&&b.endDate&&b.endDate<b.startDate)throw fail(400,'endDate must be on or after startDate');
+ if(b.supplierId){
+  const s=await pool.query('SELECT id FROM suppliers WHERE id=$1 AND organization_id=$2',[b.supplierId,org(req)]);
+  if(!s.rowCount)throw fail(404,'Supplier not found');
+ }
+ const q=await pool.query('INSERT INTO bookings(organization_id,order_id,supplier_id,service_type,provider,provider_reference,status,start_date,end_date,traveler_name,details) SELECT $1,id,$3,$4,$5,$6,$7,$8,$9,$10,$11 FROM orders WHERE id=$2 AND organization_id=$1 RETURNING *',[org(req),req.params.id,b.supplierId||null,b.serviceType,b.provider||'manual',b.providerReference||null,b.status||'pending',b.startDate||null,b.endDate||null,b.travelerName||null,b.details||{}]);
+ if(!q.rowCount)throw fail(404,'Order not found');
+ await audit(pool,req,'booking.created','booking',q.rows[0].id);
+ res.status(201).json({success:true,data:q.rows[0]});
+}));
 router.patch('/bookings/:id',asyncRoute(async(req,res)=>{const b=req.body||{},map={status:'status',providerReference:'provider_reference',startDate:'start_date',endDate:'end_date',travelerName:'traveler_name',details:'details'},vals=[],sets=[];for(const [k,c] of Object.entries(map))if(Object.prototype.hasOwnProperty.call(b,k)){vals.push(b[k]);sets.push(c+'=$'+vals.length);}if(!sets.length)throw fail(400,'No supported fields');vals.push(req.params.id,org(req));const q=await pool.query('UPDATE bookings SET '+sets.join(',')+',updated_at=now() WHERE id=$'+(vals.length-1)+' AND organization_id=$'+vals.length+' RETURNING *',vals);if(!q.rowCount)throw fail(404,'Booking not found');await audit(pool,req,'booking.updated','booking',req.params.id);res.json({success:true,data:q.rows[0]});}));
 
 router.get('/team',allow('owner','admin','manager'),asyncRoute(async(req,res)=>{const q=await pool.query('SELECT id,full_name,email,role,active,created_at FROM users WHERE organization_id=$1 ORDER BY created_at',[org(req)]);res.json({success:true,data:q.rows});}));
