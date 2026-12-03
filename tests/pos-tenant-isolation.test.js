@@ -23,6 +23,16 @@ function assertTenantScoped(method, routePath, patterns) {
   }
 }
 
+test('API date validation uses strict calendar checks for all date-based routes', () => {
+  assert.match(posSource, /isValidDate, normalizeItem, computeTotals/);
+  assert.match(posSource, /const dateOK = isValidDate/);
+  assertTenantScoped('post', '/orders/:id/bookings', [
+    /if\(b\.startDate&&!dateOK\(b\.startDate\)\)/,
+    /if\(b\.endDate&&!dateOK\(b\.endDate\)\)/,
+    /b\.endDate<b\.startDate/
+  ]);
+});
+
 test('customer reads and writes are scoped to the authenticated organization', () => {
   assertTenantScoped('get', '/customers', [/organization_id\s*=\s*\$1/, /org\(req\)/]);
   assertTenantScoped('post', '/customers', [/INSERT INTO customers\s*\(organization_id/, /org\(req\)/]);
