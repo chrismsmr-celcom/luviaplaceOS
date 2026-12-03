@@ -148,7 +148,37 @@ router.post('/suppliers',asyncRoute(async(req,res)=>{const b=req.body||{};if(!b.
 router.get('/travel-requests',asyncRoute(async(req,res)=>{const q=await pool.query('SELECT r.*,c.first_name,c.last_name FROM travel_requests r JOIN customers c ON c.id=r.customer_id WHERE r.organization_id=$1 ORDER BY r.created_at DESC LIMIT 100',[org(req)]);res.json({success:true,data:q.rows});}));
 router.post('/travel-requests',asyncRoute(async(req,res)=>{const b=req.body||{};if(!b.customerId||!['flight','hotel','package','transfer','visa','other'].includes(b.requestType))throw fail(400,'customerId and valid requestType required');if(b.departureDate&&!dateOK(b.departureDate))throw fail(400,'Invalid departureDate');if(b.returnDate&&!dateOK(b.returnDate))throw fail(400,'Invalid returnDate');const q=await pool.query('INSERT INTO travel_requests(organization_id,customer_id,request_type,origin,destination,departure_date,return_date,adults,children,currency,notes,created_by) SELECT $1,id,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12 FROM customers WHERE id=$2 AND organization_id=$1 RETURNING *',[org(req),b.customerId,b.requestType,b.origin||null,b.destination||null,b.departureDate||null,b.returnDate||null,Math.max(1,Number(b.adults)||1),Math.max(0,Number(b.children)||0),(b.currency||'USD').toUpperCase(),b.notes||null,req.user.id]);if(!q.rowCount)throw fail(404,'Customer not found');await audit(pool,req,'travel_request.created','travel_request',q.rows[0].id);res.status(201).json({success:true,data:q.rows[0]});}));
 router.get('/quotes',asyncRoute(async(req,res)=>{const q=await pool.query('SELECT q.*,c.first_name,c.last_name FROM quotes q JOIN customers c ON c.id=q.customer_id WHERE q.organization_id=$1 ORDER BY q.created_at DESC LIMIT 100',[org(req)]);res.json({success:true,data:q.rows});}));
-router.post('/quotes',asyncRoute(async(req,res)=>{const b=req.body||{};if(!b.customerId||!Array.isArray(b.items)||!b.items.length)throw fail(400,'customerId and quote items required');const data=await tx(async db=>{const cust=await db.query('SELECT id FROM customers WHERE id=$1 AND organization_id=$2',[b.customerId,org(req)]);if(!cust.rowCount)throw fail(404,'Customer not found');if(b.requestId){const rq=await db.query('SELECT id FROM travel_requests WHERE id=$1 AND organization_id=$2 AND customer_id=$3',[b.requestId,org(req),b.customerId]);if(!rq.rowCount)throw fail(404,'Travel request not found for this customer');}const number=await nextNumber(db,org(req),'quote','DV');const items=b.items.map(i=>({description:i.description||'Travel service',type:i.serviceType||'other',quantity:Math.max(.01,Number(i.quantity)||1),cost:Math.max(0,Number(i.unitCost)||0),price:Math.max(0,Number(i.unitPrice)||0)}));const subtotal=items.reduce((s,i)=>s+i.quantity*i.price,0),discount=Math.max(0,Number(b.discount)||0),tax=Math.max(0,Number(b.tax)||0),total=Math.max(0,subtotal-discount+tax);const q=await db.query('INSERT INTO quotes(organization_id,request_id,customer_id,quote_number,currency,subtotal,discount,tax,total,valid_until,notes,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *',[org(req),b.requestId||null,b.customerId,number,(b.currency||'USD').toUpperCase(),subtotal,discount,tax,total,b.validUntil||null,b.notes||null,req.user.id]);for(const i of items)await db.query('INSERT INTO quote_items(organization_id,quote_id,description,service_type,quantity,unit_cost,unit_price,line_total) VALUES($1,$2,$3,$4,$5,$6,$7,$8)',[org(req),q.rows[0].id,i.description,i.type,i.quantity,i.cost,i.price,i.quantity*i.price]);await audit(db,req,'quote.created','quote',q.rows[0].id,{total});return q.rows[0];});res.status(201).json({success:true,data});}));
+router.post('/quotes',asyncRoute(async(req,res)=>{
+ const b=req.body||{};
+ if(!b.customerId||!Array.isArray(b.items)||!b.items.length)throw fail(400,'customerId and quote items required');
+ if(b.items.length>50)throw fail(400,'Too many quote lines (max 50)');
+ const data=await tx(async db=>{
+  const cust=await db.query('SELECT id FROM customers WHERE id=$1 AND organization_id=$2',[b.customerId,org(req)]);
+  if(!cust.rowCount)throw fail(404,'Customer not found');
+  if(b.requestId){
+   const rq=await db.query('SELECT id FROM travel_requests WHERE id=$1 AND organization_id=$2 AND customer_id=$3',[b.requestId,org(req),b.customerId]);
+   if(!rq.rowCount)throw fail(404,'Travel request not found for this customer');
+  }
+  const items=b.items.map(normalizeItem);
+  const supplierIds=[...new Set(items.map(item=>item.supplierId).filter(Boolean))];
+  if(supplierIds.length){
+   const suppliers=await db.query('SELECT id FROM suppliers WHERE id=ANY($1::uuid[]) AND organization_id=$2',[supplierIds,org(req)]);
+   if(suppliers.rowCount!==supplierIds.length)throw fail(404,'Supplier not found');
+  }
+  const currency=String(b.currency||'USD').toUpperCase();
+  if(!/^[A-Z]{3}$/.test(currency))throw fail(400,'Invalid currency');
+  const tax=num(b.tax),agencyFee=num(b.agencyFee),discount=num(b.discount);
+  const totals=computeTotals(items,tax,agencyFee,discount);
+  const number=await nextNumber(db,org(req),'quote','DV');
+  const q=await db.query('INSERT INTO quotes(organization_id,request_id,customer_id,quote_number,currency,subtotal,discount,tax,agency_fee,total,valid_until,notes,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING *',[org(req),b.requestId||null,b.customerId,number,currency,totals.subtotal,totals.discount,totals.tax,totals.agencyFee,totals.total,dateOK(b.validUntil)?b.validUntil:null,b.notes||null,req.user.id]);
+  for(const item of items){
+   await db.query('INSERT INTO quote_items(organization_id,quote_id,description,service_type,supplier_id,quantity,unit_cost,unit_price,line_total,metadata) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',[org(req),q.rows[0].id,item.description,item.type,item.supplierId,item.quantity,item.cost,item.price,r2(item.quantity*item.price),item.details]);
+  }
+  await audit(db,req,'quote.created','quote',q.rows[0].id,{total:totals.total,agencyFee:totals.agencyFee,lines:items.length});
+  return q.rows[0];
+ });
+ res.status(201).json({success:true,data});
+}));
 router.post('/quotes/:id/accept',asyncRoute(async(req,res)=>{const q=await pool.query("UPDATE quotes SET status='accepted' WHERE id=$1 AND organization_id=$2 AND status IN ('draft','sent') RETURNING *",[req.params.id,org(req)]);if(!q.rowCount)throw fail(404,'Quote not found or not actionable');await audit(pool,req,'quote.accepted','quote',req.params.id);res.json({success:true,data:q.rows[0]});}));
 router.get('/orders',asyncRoute(async(req,res)=>{const q=await pool.query('SELECT o.*,c.first_name,c.last_name FROM orders o JOIN customers c ON c.id=o.customer_id WHERE o.organization_id=$1 ORDER BY o.created_at DESC LIMIT 100',[org(req)]);res.json({success:true,data:q.rows});}));
 // ---- Orders: server-side totals, supplier cost, margin, order lines and pending bookings ----
@@ -176,10 +206,10 @@ router.post('/orders',asyncRoute(async(req,res)=>{
   if(b.quoteId){
    const q=await db.query("SELECT * FROM quotes WHERE id=$1 AND organization_id=$2 AND status='accepted' FOR UPDATE",[b.quoteId,org(req)]);
    if(!q.rowCount)throw fail(409,'Only accepted quotes can be converted');if(q.rows[0].customer_id!==b.customerId)throw fail(409,'Quote customer does not match order customer');
-   const qi=await db.query('SELECT * FROM quote_items WHERE quote_id=$1',[b.quoteId]);
+   const qi=await db.query('SELECT * FROM quote_items WHERE quote_id=$1 AND organization_id=$2',[b.quoteId,org(req)]);
    items=qi.rows.map(r=>normalizeItem({description:r.description,serviceType:r.service_type,quantity:r.quantity,unitCost:r.unit_cost,unitPrice:r.unit_price,supplierId:r.supplier_id,details:r.metadata}));
-   tax=num(q.rows[0].tax);discount=num(q.rows[0].discount);agencyFee=0;currency=q.rows[0].currency;quoteId=b.quoteId;
-   await db.query("UPDATE quotes SET status='converted' WHERE id=$1",[b.quoteId]);
+   tax=num(q.rows[0].tax);agencyFee=num(q.rows[0].agency_fee);discount=num(q.rows[0].discount);currency=q.rows[0].currency;quoteId=b.quoteId;
+   await db.query("UPDATE quotes SET status='converted' WHERE id=$1 AND organization_id=$2",[b.quoteId,org(req)]);
   }else if(Array.isArray(b.items)&&b.items.length){
    if(b.items.length>50)throw fail(400,'Too many order lines (max 50)');
    items=b.items.map(normalizeItem);
