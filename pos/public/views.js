@@ -92,6 +92,40 @@ VIEWS.crm = async v => {
 };
 
 /* ---------- paramètres ---------- */
+/* ---------- operational control ---------- */
+VIEWS['admin-control'] = async v => {
+ const period=Number(localStorage.getItem('luvia_admin_period'))||30,to=ymd(new Date()),from=addDays(to,-(period-1));
+ v.innerHTML=head('Contrôle opérationnel','Pilotage de l’activité et des opérations de votre agence')+'<div class="ops-toolbar"><label>Période<select id="ops-period"><option value="7">7 derniers jours</option><option value="30">30 derniers jours</option><option value="90">90 derniers jours</option></select></label><span>'+day(from)+' — '+day(to)+'</span></div><div class="ops-grid">'+empty('Chargement…')+'</div>';
+ $('#ops-period').value=String(period);$('#ops-period').onchange=()=>{localStorage.setItem('luvia_admin_period',$('#ops-period').value);VIEWS['admin-control'](v);};
+ const d=await api('/admin/overview?from='+from+'&to='+to),m=d.metrics,cur=me.default_currency||'USD';
+ const k=(label,value,sub)=>'<section class="ops-card"><span>'+esc(label)+'</span><strong>'+value+'</strong><small>'+esc(sub||'')+'</small></section>';
+ const status=d.bookingsByStatus.map(x=>'<tr><td>'+esc(BOOKING[x.status]||x.status)+'</td><td class="n">'+x.count+'</td></tr>');
+ const agents=d.byAgent.map(x=>'<tr><td>'+esc(x.full_name||'Utilisateur inconnu')+'</td><td class="n">'+x.orders+'</td><td class="n">'+money(x.revenue,cur)+'</td><td class="n">'+money(x.margin,cur)+'</td></tr>');
+ const activity=d.recentActivity.map(x=>'<tr><td>'+day(x.created_at)+'</td><td>'+esc(x.actor_name||'Système')+'</td><td>'+esc(x.action)+'</td><td>'+esc(x.entity_type)+'</td></tr>');
+ v.innerHTML=head('Contrôle opérationnel','Pilotage de l’activité et des opérations de votre agence')+'<div class="ops-toolbar"><label>Période<select id="ops-period"><option value="7">7 derniers jours</option><option value="30">30 derniers jours</option><option value="90">90 derniers jours</option></select></label><span>'+day(d.period.from)+' — '+day(d.period.to)+'</span></div>'+
+ '<div class="ops-grid">'+k('Chiffre d’affaires',money(m.revenue,cur),m.orders+' dossiers')+k('Montant enregistré',money(m.recorded_paid,cur),'Paiements enregistrés sur les dossiers')+k('Solde à encaisser',money(m.outstanding,cur),'Reste dû sur les dossiers')+k('Marge estimée',money(m.margin,cur),m.orders_without_margin+' dossier(s) sans coût fournisseur')+k('Conversion des devis',m.quoteConversion+' %',m.acceptedQuotes+' acceptés / '+m.quotes+' devis')+k('Équipe active',m.activeUsers+' / '+m.totalUsers,'Membres actifs')+k('Clients',m.customers,'Base clients de l’agence')+'</div>'+
+ '<div class="cols"><section><h2>Performance par agent</h2>'+table([['Agent'],['Dossiers','n'],['Ventes','n'],['Marge','n']],agents,empty('Aucune vente','Les résultats apparaîtront après les premières ventes.'))+'</section><section><h2>Opérations par statut</h2>'+table([['Statut'],['Réservations','n']],status,empty('Aucune réservation sur la période.'))+'</section></div>'+
+ '<section class="ops-section"><h2>Activité récente</h2>'+table([['Date'],['Utilisateur'],['Action'],['Objet']],activity,empty('Aucune activité enregistrée.'))+'</section><p class="hint">'+esc(d.currencyNote)+'</p>';
+ $('#ops-period').value=String(period);$('#ops-period').onchange=()=>{localStorage.setItem('luvia_admin_period',$('#ops-period').value);VIEWS['admin-control'](v);};
+};
+
+VIEWS.roles = async v => {
+ const [r,t]=await Promise.all([api('/roles'),api('/team')]),labels={owner:'Propriétaire',admin:'Administrateur',manager:'Responsable',agent:'Agent',accountant:'Comptable'},canOwner=me.role==='owner';
+ const rows=t.data.map(u=>{
+  const locked=u.role==='owner'||u.id===me.id||(!canOwner&&u.role==='admin'),choices=[u.role].concat(r.assignableRoles.filter(x=>x!==u.role));
+  return '<tr><td>'+esc(u.full_name)+'</td><td>'+esc(u.email)+'</td><td><select data-role="'+esc(u.id)+'" '+(locked?'disabled':'')+'>'+choices.map(role=>'<option value="'+role+'" '+(role===u.role?'selected':'')+'>'+labels[role]+'</option>').join('')+'</select></td><td>'+(u.active?'Actif':'Désactivé')+'</td><td><button class="btn small" data-save-role="'+esc(u.id)+'" '+(locked?'disabled':'')+'>Enregistrer</button> <button class="btn small" data-toggle-user="'+esc(u.id)+'" data-active="'+(!u.active)+'" '+(locked?'disabled':'')+'>'+(u.active?'Désactiver':'Réactiver')+'</button></td></tr>';
+ }).join('');
+ const matrix=r.roles.map(role=>'<tr><td>'+esc(role.label)+'</td><td>'+role.permissions.map(p=>'<span class="ops-tag">'+esc(p)+'</span>').join(' ')+'</td></tr>');
+ v.innerHTML=head('Rôles et permissions','Attribuez un rôle à chaque membre. Les permissions sont appliquées par l’API.')+'<section class="ops-section"><h2>Membres de l’équipe</h2>'+table([['Nom'],['E-mail'],['Rôle'],['Statut'],['Actions']],rows,empty('Aucun membre'))+'</section><section class="ops-section"><h2>Matrice des permissions</h2>'+table([['Rôle'],['Autorisations']],matrix,empty('Aucune permission configurée.'))+'</section><p class="hint">Les rôles sont prédéfinis dans cette version. Le propriétaire conserve le contrôle des comptes administrateurs. Aucun membre ne peut modifier son propre rôle ou désactiver son propre compte.</p>';
+ v.querySelectorAll('[data-save-role]').forEach(b=>b.onclick=async()=>{try{const id=b.dataset.saveRole,role=v.querySelector('[data-role="'+id+'"]').value;await send('/team/'+id+'/role',{role},'PATCH');toast('Rôle mis à jour. Le membre devra renouveler sa session.');VIEWS.roles(v);}catch(e){toast(e.message);}});
+ v.querySelectorAll('[data-toggle-user]').forEach(b=>b.onclick=async()=>{try{await send('/team/'+b.dataset.toggleUser+'/status',{active:b.dataset.active==='true'},'PATCH');toast('Statut du membre mis à jour.');VIEWS.roles(v);}catch(e){toast(e.message);}});
+};
+
+VIEWS['activity-log'] = async v => {
+ const d=await api('/audit-logs?limit=100');
+ const rows=d.data.map(x=>'<tr><td>'+day(x.created_at)+'</td><td>'+esc(x.actor_name||'Système')+'</td><td>'+esc(x.action)+'</td><td>'+esc(x.entity_type)+'</td><td>'+esc(x.entity_id||'—')+'</td><td><code>'+esc(JSON.stringify(x.metadata||{}))+'</code></td></tr>');
+ v.innerHTML=head('Journal d’activité','Historique des actions réalisées dans votre agence')+'<section class="ops-section">'+table([['Date'],['Utilisateur'],['Action'],['Type'],['Référence'],['Détails']],rows,empty('Aucune activité','Les événements d’audit apparaîtront ici.'))+'</section><p class="hint">Le journal affiche jusqu’à 100 événements récents. Il ne doit pas contenir de mots de passe, jetons ou données de paiement sensibles.</p>';
+};
 VIEWS.settings = async v => {
   const team = (await api('/team')).data, canAdd = ['owner', 'admin'].includes(me.role);
   v.innerHTML = head('Paramètres', 'Agence, équipe et session') + `<div class="cols"><section><h2>Mon compte</h2><dl class="ledger"><div><dt>Agence</dt><dd>${esc(me.organization_name)}</dd></div><div><dt>Identifiant</dt><dd>${esc(me.slug)}</dd></div><div><dt>Utilisateur</dt><dd>${esc(me.full_name)}</dd></div><div><dt>Rôle</dt><dd>${esc(ROLE[me.role] || me.role)}</dd></div></dl>
