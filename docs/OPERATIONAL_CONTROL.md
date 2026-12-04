@@ -29,7 +29,8 @@ The API is authoritative. Hiding navigation items in the browser is only a usabi
 - Recorded paid and outstanding amounts reflect current order balances for those orders, not payment-provider settlement.
 - Margin is based on recorded supplier costs. Orders without supplier cost are counted separately and should not be treated as zero-cost profitable sales.
 - Quote conversion is the proportion of quotes in the period that are accepted or converted.
-- Amounts are not converted between currencies. The agency should use one reporting currency until FX normalization is implemented.
+- Revenue, recorded payments, outstanding balances and margin are grouped and displayed separately by order currency. No cross-currency sum or implicit FX conversion is performed.
+- The commercial agent table is also grouped by currency, so one agent can appear in more than one currency.
 - Agent attribution uses the existing `orders.agent_id` relationship.
 
 ## Data and security
