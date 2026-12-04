@@ -131,6 +131,12 @@ test('sales workspace preserves manual service quantities through totals and API
   assert.match(appSource, /quantity:q,unitCost:c,unitPrice:p/);
 });
 
+test('sales workspace lets agents record supplier costs for provider offers', () => {
+  assert.match(appSource, /data-sale-cost/);
+  assert.match(appSource, /unitCost:\s*i\.unitCost\|\|0/);
+  assert.match(appSource, /Coût fournisseur/);
+});
+
 test('sales workspace sends agency fees separately from pass-through taxes on quotes', () => {
   assert.match(appSource, /tax:t\.tax,agencyFee:t\.fee,discount:t\.discount/);
 });
