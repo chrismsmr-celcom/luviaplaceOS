@@ -23,6 +23,8 @@ test('operational overview is role protected and tenant scoped', () => {
   assert.match(source, /org\(req\)/);
   assert.match(source, /byAgent/);
   assert.match(source, /bookingsByStatus/);
+  assert.match(source, /GROUP BY currency/);
+  assert.match(source, /salesByCurrency/);
 });
 
 test('audit log is restricted and tenant scoped', () => {
