@@ -296,7 +296,8 @@ test('POS API enforces tenant isolation, role permissions and session revocation
     );
     assert.ok(auditA.rows.length > 0);
     assert.ok(auditB.rows.length > 0);
-    assert.ok(auditA.rows.every(row => row.actor_id === userA.id));
+    // Agency A actions were performed by both its owner and its agent (later promoted to accountant).
+    assert.ok(auditA.rows.every(row => [userA.id, agentA.id].includes(row.actor_id)));
     assert.ok(auditB.rows.every(row => row.actor_id === userB.id));
   } finally {
     if (organizationIds.length) {
