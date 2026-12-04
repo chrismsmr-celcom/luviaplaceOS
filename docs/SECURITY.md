@@ -56,6 +56,13 @@ The API applies role checks to sensitive actions. Current examples include:
 
 The role is reloaded from the database for authenticated requests. Keep frontend visibility rules separate from API authorization: hiding a button is not a security control.
 
+### Team role and account administration
+
+- Role changes are limited to the agency owner and administrators; only the owner can assign or change an administrator role.
+- The owner account cannot be modified through the team interface, and users cannot change their own role or deactivate their own account.
+- Role and active-status changes increment `token_version`, forcing the affected member to sign in again. Deactivation also causes authentication to reject the account immediately.
+- Role definitions are currently fixed application roles, not user-defined permission sets. The UI permission matrix is explanatory only; the API is authoritative.
+
 ## 4. Password recovery
 
 Password reset uses single-use, expiring tokens. Only a SHA-256 token hash is stored in the database. Reset tokens expire after one hour and are marked used after successful reset. The password reset operation increments the user's token version to revoke existing sessions.
@@ -71,6 +78,8 @@ Some payment initialization, confirmation and webhook endpoints are deliberately
 A local POS payment record is an accounting record; it is not proof that a card/mobile-money provider settled the transaction.
 
 ## 6. Audit and sensitive data
+
+The agency audit endpoint is restricted to owner/admin roles and always scopes records by the authenticated organization. The operational overview is limited to the current agency and is available to owner/admin/manager roles. Raw audit metadata is deliberately excluded from the administrative API response; audit metadata must never contain credentials or unnecessary identity data.
 
 The POS writes audit events for important operations. Review access to audit data and avoid putting passwords, bearer tokens, reset tokens, full payment credentials or unnecessary passport data in logs or audit metadata.
 
