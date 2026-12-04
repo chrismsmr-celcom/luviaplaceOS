@@ -163,11 +163,12 @@ async function openOrder(id) {
 async function quotes() {
   const list = (await api('/quotes')).data;
   $('#view').innerHTML = table([['Devis'], ['Client'], ['Date'], ['Total', 'n'], ['Statut'], ['']], list.map(q => `<tr><td>${esc(q.quote_number)}</td><td>${name(q)}</td><td>${day(q.created_at)}</td><td class="n">${money(q.total, q.currency)}</td><td>${pill(QUOTE, q.status)}</td><td class="n">${
-    ['draft', 'sent'].includes(q.status) ? `<button class="btn small" data-accept="${q.id}">Marquer accepté</button>` : q.status === 'accepted' ? `<button class="btn small primary" data-convert="${q.id}" data-c="${q.customer_id}">Créer le dossier</button>` : ''}</td></tr>`),
+    q.status === 'draft' ? `<button class="btn small" data-send-quote="${q.id}">Marquer envoyé</button>` : q.status === 'sent' ? `<button class="btn small" data-accept="${q.id}">Marquer accepté</button>` : q.status === 'accepted' ? `<button class="btn small primary" data-convert="${q.id}" data-c="${q.customer_id}">Créer le dossier</button>` : ''}</td></tr>`),
     empty('Aucun devis', 'Les devis créés depuis « Nouvelle vente » (option Devis) apparaissent ici.'));
   $('#view').onclick = async e => {
-    const a = e.target.closest('[data-accept]'), c = e.target.closest('[data-convert]');
+    const s = e.target.closest('[data-send-quote]'), a = e.target.closest('[data-accept]'), c = e.target.closest('[data-convert]');
     try {
+      if (s) { await send('/quotes/' + s.dataset.sendQuote + '/send'); toast('Devis marqué comme envoyé'); quotes(); }
       if (a) { await send('/quotes/' + a.dataset.accept + '/accept'); toast('Devis accepté'); quotes(); }
       if (c) { const r = await send('/orders', { customerId: c.dataset.c, quoteId: c.dataset.convert }); toast('Dossier ' + r.data.order_number + ' créé'); location.hash = '#/dossiers/' + r.data.id; }
     } catch (x) { toast(x.message); }
