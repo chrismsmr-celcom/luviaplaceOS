@@ -10,6 +10,8 @@ on:
       - "vercel.json"
       - "scripts/**"
       - "pos/**"
+      - "tests/**"
+      - "docs/**"
       - ".github/workflows/pos-validation.yml"
   push:
     branches: [main]
@@ -21,6 +23,8 @@ on:
       - "vercel.json"
       - "scripts/**"
       - "pos/**"
+      - "tests/**"
+      - "docs/**"
       - ".github/workflows/pos-validation.yml"
 
 jobs:
