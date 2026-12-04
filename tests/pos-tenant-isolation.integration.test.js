@@ -132,6 +132,100 @@ test('POS API enforces tenant isolation, role permissions and session revocation
     assert.equal(orderA.status, 201);
     const orderAId = orderA.body.data.id;
 
+    // Full commercial cycle: quote validation, conversion, partial payments,
+    // invoice state transitions, duplicate protection and agent reporting.
+    const quote = await request('/quotes', tokenA, {
+      method: 'POST',
+      body: JSON.stringify({
+        customerId: customerA.id,
+        currency: 'USD',
+        tax: 10,
+        agencyFee: 5,
+        discount: 5,
+        items: [{ description: 'Round-trip ticket', serviceType: 'flight', quantity: 1, unitCost: 60, unitPrice: 100 }]
+      })
+    });
+    assert.equal(quote.status, 201);
+    assert.equal(quote.body.data.status, 'draft');
+
+    const acceptDraft = await request('/quotes/' + quote.body.data.id + '/accept', tokenA, { method: 'POST' });
+    assert.equal(acceptDraft.status, 409);
+
+    const sentQuote = await request('/quotes/' + quote.body.data.id + '/send', tokenA, { method: 'POST' });
+    assert.equal(sentQuote.status, 200);
+    assert.equal(sentQuote.body.data.status, 'sent');
+
+    const acceptedQuote = await request('/quotes/' + quote.body.data.id + '/accept', tokenA, { method: 'POST' });
+    assert.equal(acceptedQuote.status, 200);
+    assert.equal(acceptedQuote.body.data.status, 'accepted');
+
+    const commercialOrder = await request('/orders', tokenA, {
+      method: 'POST',
+      body: JSON.stringify({ customerId: customerA.id, quoteId: quote.body.data.id })
+    });
+    assert.equal(commercialOrder.status, 201);
+    assert.equal(Number(commercialOrder.body.data.total), 110);
+    assert.equal(Number(commercialOrder.body.data.margin), 40);
+    const commercialOrderId = commercialOrder.body.data.id;
+
+    const duplicateConversion = await request('/orders', tokenA, {
+      method: 'POST',
+      body: JSON.stringify({ customerId: customerA.id, quoteId: quote.body.data.id })
+    });
+    assert.equal(duplicateConversion.status, 409);
+
+    const firstPartialPayment = await request('/orders/' + commercialOrderId + '/payments', tokenA, {
+      method: 'POST',
+      body: JSON.stringify({ amount: 40.005, method: 'bank_transfer', reference: 'partial-001' })
+    });
+    assert.equal(firstPartialPayment.status, 201);
+    assert.equal(Number(firstPartialPayment.body.data.amount), 40.01);
+
+    const invoiceIssued = await request('/orders/' + commercialOrderId + '/invoices', tokenA, {
+      method: 'POST',
+      body: JSON.stringify({ dueDate: '2027-03-20' })
+    });
+    assert.equal(invoiceIssued.status, 201);
+    assert.equal(invoiceIssued.body.data.status, 'issued');
+
+    const finalPartialPayment = await request('/orders/' + commercialOrderId + '/payments', tokenA, {
+      method: 'POST',
+      body: JSON.stringify({ amount: 69.99, method: 'mobile_money', reference: 'partial-002' })
+    });
+    assert.equal(finalPartialPayment.status, 201);
+
+    const paidOrder = await request('/orders/' + commercialOrderId, tokenA);
+    assert.equal(paidOrder.status, 200);
+    assert.equal(Number(paidOrder.body.data.amount_paid), 110);
+    assert.equal(Number(paidOrder.body.data.balance_due), 0);
+    assert.equal(paidOrder.body.data.invoices[0].status, 'paid');
+
+    const repeatedInvoice = await request('/orders/' + commercialOrderId + '/invoices', tokenA, {
+      method: 'POST',
+      body: JSON.stringify({})
+    });
+    assert.equal(repeatedInvoice.status, 200);
+    assert.equal(repeatedInvoice.body.created, false);
+    assert.equal(repeatedInvoice.body.data.id, invoiceIssued.body.data.id);
+
+    const salesReport = await request('/reports/sales?from=2026-01-01&to=2027-12-31', tokenA);
+    assert.equal(salesReport.status, 200);
+    assert.ok(salesReport.body.byCurrency.some(row => row.currency === 'USD'));
+    assert.ok(salesReport.body.byAgent.some(row => row.id === userA.id && Number(row.margin) >= 40));
+
+    const expiredQuote = await request('/quotes', tokenA, {
+      method: 'POST',
+      body: JSON.stringify({
+        customerId: customerA.id,
+        currency: 'USD',
+        validUntil: '2020-01-01',
+        items: [{ description: 'Expired offer', serviceType: 'other', unitPrice: 10 }]
+      })
+    });
+    assert.equal(expiredQuote.status, 201);
+    const sendExpiredQuote = await request('/quotes/' + expiredQuote.body.data.id + '/send', tokenA, { method: 'POST' });
+    assert.equal(sendExpiredQuote.status, 409);
+
     // Suppliers: list isolation and foreign-supplier rejection.
     const supplierA = await request('/suppliers', tokenA, {
       method: 'POST',
