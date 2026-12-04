@@ -140,3 +140,27 @@ test('sales workspace lets agents record supplier costs for provider offers', ()
 test('sales workspace sends agency fees separately from pass-through taxes on quotes', () => {
   assert.match(appSource, /tax:t\.tax,agencyFee:t\.fee,discount:t\.discount/);
 });
+
+
+test('quote lifecycle requires sending before acceptance and blocks expired quotes', () => {
+  assert.match(posSource, /router\.post\('\/quotes\/:id\/send'/);
+  assert.match(posSource, /status='sent'.*status='draft'/);
+  assert.match(posSource, /status='accepted'.*status='sent'/);
+  assert.match(posSource, /valid_until>=CURRENT_DATE/);
+});
+
+test('invoice issuance is serialized per order and reuses an existing active invoice', () => {
+  assert.match(posSource, /SELECT \* FROM orders WHERE id=\$1 AND organization_id=\$2 FOR UPDATE/);
+  assert.match(posSource, /SELECT \* FROM invoices WHERE order_id=\$1 AND organization_id=\$2 AND status<>'void'/);
+  assert.match(posSource, /invoice:existing\.rows\[0\],created:false/);
+});
+
+test('fully paid orders automatically mark active invoices as paid', () => {
+  assert.match(posSource, /if\(balance===0\)await db\.query\("UPDATE invoices SET status='paid'/);
+});
+
+test('sales reports group all monetary totals by currency', () => {
+  assert.match(posSource, /GROUP BY o\.currency ORDER BY o\.currency/);
+  assert.match(posSource, /GROUP BY o\.currency,u\.id,u\.full_name/);
+  assert.match(posSource, /ne sont jamais additionnés entre devises/);
+});

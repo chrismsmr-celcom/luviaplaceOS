@@ -85,3 +85,13 @@ Track these weekly without collecting unnecessary personal data:
 ## Known limitations
 
 The current source-level tenant tests are regression checks, not full HTTP/database integration tests. This guide does not certify the live database, provider accounts, payment settlement, production deployment, or legal compliance. Validate these independently before a paid public launch.
+
+
+## Commercial cycle reliability — December 2026
+
+- Quotes follow an explicit lifecycle: draft → sent → accepted → converted. Expired quotes cannot be sent or accepted.
+- A quote can only be converted after acceptance. Conversion is performed in a transaction and locks the quote row; once converted it cannot be converted again.
+- Payment amounts are rounded to two decimal places, checked against the locked order balance, and recorded with the corresponding balance update in one transaction.
+- When the order balance reaches zero, its active invoice records are marked paid.
+- Invoice issuance locks the order and reuses an existing non-void invoice, preventing duplicate invoices from repeated clicks or concurrent requests. Voided invoices can be replaced.
+- Sales reports return currency-separated totals and agent performance. Amounts in different currencies are never added together.
