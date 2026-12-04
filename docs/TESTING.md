@@ -45,7 +45,7 @@ POS_TEST_ALLOW_DATABASE_WRITES=1 \
 npm test
 ```
 
-The target database must already have the complete `pos/schema.sql` applied. The test creates two temporary agencies, users, customers, suppliers and an order, then exercises customer, supplier, team, booking, invoice, order and payment endpoints over HTTP. It verifies that one agency cannot see or modify the other agency's records, cannot attach a foreign supplier or booking to a foreign order, and cannot issue an invoice or payment against another agency's order. It also checks that audit events are attributed to the correct organization and actor. It removes the fixture agencies at the end.
+The target database must already have the complete `pos/schema.sql` applied. The test creates two temporary agencies, users, customers, suppliers and orders, then exercises customer, supplier, team, booking, invoice, order and payment endpoints over HTTP. It verifies that one agency cannot see or modify the other agency's records, cannot attach a foreign supplier or booking to a foreign order, and cannot issue an invoice or payment against another agency's order. It also checks owner/admin boundaries, role-based access, immediate JWT invalidation after role changes and deactivation, and audit attribution to the correct organization and actor. It removes the fixture agencies at the end.
 
 **Safety:** use a disposable test database or isolated staging project only. The explicit opt-in flag is a second guard, not permission to use production. This test does not apply migrations and does not cover every resource or permission.
 
@@ -89,7 +89,7 @@ On a disposable PostgreSQL database:
 6. Test that cross-organization references fail.
 7. Check existing rows before validating the `NOT VALID` constraints.
 
-The repository does not currently claim that these PostgreSQL integration steps run automatically in CI.
+GitHub Actions provisions an ephemeral PostgreSQL 16 service for every relevant pull request and `main` push, applies `pos/schema.sql` twice to check repeatability, and runs the HTTP integration test as part of `npm test`. This CI database is disposable and is never connected to Supabase or production.
 
 ## Reporting a test failure
 
