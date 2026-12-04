@@ -123,8 +123,8 @@ VIEWS.roles = async v => {
 
 VIEWS['activity-log'] = async v => {
  const d=await api('/audit-logs?limit=100');
- const rows=d.data.map(x=>'<tr><td>'+day(x.created_at)+'</td><td>'+esc(x.actor_name||'Système')+'</td><td>'+esc(x.action)+'</td><td>'+esc(x.entity_type)+'</td><td>'+esc(x.entity_id||'—')+'</td><td><code>'+esc(JSON.stringify(x.metadata||{}))+'</code></td></tr>');
- v.innerHTML=head('Journal d’activité','Historique des actions réalisées dans votre agence')+'<section class="ops-section">'+table([['Date'],['Utilisateur'],['Action'],['Type'],['Référence'],['Détails']],rows,empty('Aucune activité','Les événements d’audit apparaîtront ici.'))+'</section><p class="hint">Le journal affiche jusqu’à 100 événements récents. Il ne doit pas contenir de mots de passe, jetons ou données de paiement sensibles.</p>';
+ const rows=d.data.map(x=>'<tr><td>'+day(x.created_at)+'</td><td>'+esc(x.actor_name||'Système')+'</td><td>'+esc(x.action)+'</td><td>'+esc(x.entity_type)+'</td><td>'+esc(x.entity_id||'—')+'</td></tr>');
+ v.innerHTML=head('Journal d’activité','Historique des actions réalisées dans votre agence')+'<section class="ops-section">'+table([['Date'],['Utilisateur'],['Action'],['Type'],['Référence']],rows,empty('Aucune activité','Les événements d’audit apparaîtront ici.'))+'</section><p class="hint">Le journal affiche jusqu’à 100 événements récents. Il ne doit pas contenir de mots de passe, jetons ou données de paiement sensibles.</p>';
 };
 VIEWS.settings = async v => {
   const team = (await api('/team')).data, canAdd = ['owner', 'admin'].includes(me.role);
