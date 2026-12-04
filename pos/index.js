@@ -179,7 +179,18 @@ router.post('/quotes',asyncRoute(async(req,res)=>{
  });
  res.status(201).json({success:true,data});
 }));
-router.post('/quotes/:id/accept',asyncRoute(async(req,res)=>{const q=await pool.query("UPDATE quotes SET status='accepted' WHERE id=$1 AND organization_id=$2 AND status IN ('draft','sent') RETURNING *",[req.params.id,org(req)]);if(!q.rowCount)throw fail(404,'Quote not found or not actionable');await audit(pool,req,'quote.accepted','quote',req.params.id);res.json({success:true,data:q.rows[0]});}));
+router.post('/quotes/:id/send',asyncRoute(async(req,res)=>{
+ const q=await pool.query("UPDATE quotes SET status='sent' WHERE id=$1 AND organization_id=$2 AND status='draft' AND (valid_until IS NULL OR valid_until>=CURRENT_DATE) RETURNING *",[req.params.id,org(req)]);
+ if(!q.rowCount)throw fail(409,'Quote not found, expired or not in draft status');
+ await audit(pool,req,'quote.sent','quote',req.params.id);
+ res.json({success:true,data:q.rows[0]});
+}));
+router.post('/quotes/:id/accept',asyncRoute(async(req,res)=>{
+ const q=await pool.query("UPDATE quotes SET status='accepted' WHERE id=$1 AND organization_id=$2 AND status='sent' AND (valid_until IS NULL OR valid_until>=CURRENT_DATE) RETURNING *",[req.params.id,org(req)]);
+ if(!q.rowCount)throw fail(409,'Only a sent, non-expired quote can be accepted');
+ await audit(pool,req,'quote.accepted','quote',req.params.id);
+ res.json({success:true,data:q.rows[0]});
+}));
 router.get('/orders',asyncRoute(async(req,res)=>{const q=await pool.query('SELECT o.*,c.first_name,c.last_name FROM orders o JOIN customers c ON c.id=o.customer_id WHERE o.organization_id=$1 ORDER BY o.created_at DESC LIMIT 100',[org(req)]);res.json({success:true,data:q.rows});}));
 // ---- Orders: server-side totals, supplier cost, margin, order lines and pending bookings ----
 async function nextNumber(db,orgId,kind,prefix){
@@ -240,15 +251,35 @@ router.get('/orders/:id',asyncRoute(async(req,res)=>{
 router.get('/reports/sales',allow('owner','admin','manager','accountant'),asyncRoute(async(req,res)=>{
  const to=dateOK(req.query.to)?req.query.to:new Date().toISOString().slice(0,10);
  const from=dateOK(req.query.from)?req.query.from:new Date(Date.parse(to)-29*86400000).toISOString().slice(0,10);
+ if(from>to)throw fail(400,'from must be on or before to');
  const args=[org(req),from,to],where="o.organization_id=$1 AND o.status NOT IN ('cancelled','refunded') AND o.created_at>=$2::date AND o.created_at<($3::date+1)";
- const [sum,byAgent,byType,bySource]=await Promise.all([
-  pool.query("SELECT COUNT(*)::int AS orders,COALESCE(SUM(o.total),0)::numeric(14,2) AS revenue,COALESCE(SUM(o.cost_total) FILTER (WHERE o.margin IS NOT NULL),0)::numeric(14,2) AS cost,COALESCE(SUM(o.margin),0)::numeric(14,2) AS margin,COUNT(*) FILTER (WHERE o.margin IS NULL)::int AS orders_without_margin,COALESCE(SUM(o.amount_paid),0)::numeric(14,2) AS collected,COALESCE(SUM(o.balance_due),0)::numeric(14,2) AS outstanding FROM orders o WHERE "+where,args),
-  pool.query("SELECT u.id,u.full_name,COUNT(*)::int AS orders,COALESCE(SUM(o.total),0)::numeric(14,2) AS revenue,COALESCE(SUM(o.margin),0)::numeric(14,2) AS margin FROM orders o LEFT JOIN users u ON u.id=o.agent_id WHERE "+where+" GROUP BY u.id,u.full_name ORDER BY revenue DESC",args),
-  pool.query("SELECT i.service_type,COUNT(*)::int AS lines,COALESCE(SUM(i.line_total),0)::numeric(14,2) AS revenue FROM order_items i JOIN orders o ON o.id=i.order_id WHERE "+where+" GROUP BY i.service_type ORDER BY revenue DESC",args),
-  pool.query("SELECT o.source,COUNT(*)::int AS orders,COALESCE(SUM(o.total),0)::numeric(14,2) AS revenue FROM orders o WHERE "+where+" GROUP BY o.source ORDER BY revenue DESC",args)]);
- res.json({success:true,period:{from,to},currencyNote:'Amounts are summed as stored; use one currency per agency until FX is configured.',summary:sum.rows[0],byAgent:byAgent.rows,byServiceType:byType.rows,bySource:bySource.rows});
+ const [byCurrency,byAgent,byType,bySource]=await Promise.all([
+  pool.query("SELECT o.currency,COUNT(*)::int AS orders,COALESCE(SUM(o.total),0)::numeric(14,2) AS revenue,COALESCE(SUM(o.cost_total) FILTER (WHERE o.margin IS NOT NULL),0)::numeric(14,2) AS cost,COALESCE(SUM(o.margin),0)::numeric(14,2) AS margin,COUNT(*) FILTER (WHERE o.margin IS NULL)::int AS orders_without_margin,COALESCE(SUM(o.amount_paid),0)::numeric(14,2) AS collected,COALESCE(SUM(o.balance_due),0)::numeric(14,2) AS outstanding FROM orders o WHERE "+where+" GROUP BY o.currency ORDER BY o.currency",args),
+  pool.query("SELECT o.currency,u.id,u.full_name,COUNT(*)::int AS orders,COALESCE(SUM(o.total),0)::numeric(14,2) AS revenue,COALESCE(SUM(o.margin),0)::numeric(14,2) AS margin,COUNT(*) FILTER (WHERE o.margin IS NULL)::int AS orders_without_margin FROM orders o LEFT JOIN users u ON u.id=o.agent_id WHERE "+where+" GROUP BY o.currency,u.id,u.full_name ORDER BY o.currency,revenue DESC",args),
+  pool.query("SELECT o.currency,i.service_type,COUNT(*)::int AS lines,COALESCE(SUM(i.line_total),0)::numeric(14,2) AS revenue FROM order_items i JOIN orders o ON o.id=i.order_id WHERE "+where+" GROUP BY o.currency,i.service_type ORDER BY o.currency,revenue DESC",args),
+  pool.query("SELECT o.currency,o.source,COUNT(*)::int AS orders,COALESCE(SUM(o.total),0)::numeric(14,2) AS revenue FROM orders o WHERE "+where+" GROUP BY o.currency,o.source ORDER BY o.currency,revenue DESC",args)
+ ]);
+ res.json({success:true,period:{from,to},currencyNote:'Les montants sont regroupés par devise et ne sont jamais additionnés entre devises. Le taux de change doit être configuré séparément.',summary:byCurrency.rows.length===1?byCurrency.rows[0]:null,byCurrency:byCurrency.rows,byAgent:byAgent.rows,byServiceType:byType.rows,bySource:bySource.rows});
 }));
-router.post('/orders/:id/payments',allow('owner','admin','manager','accountant'),asyncRoute(async(req,res)=>{const b=req.body||{},amount=Number(b.amount);if(!Number.isFinite(amount)||amount<=0||!['cash','bank_transfer','mobile_money','card','other'].includes(b.method))throw fail(400,'Valid amount and payment method required');const p=await tx(async db=>{const o=await db.query('SELECT * FROM orders WHERE id=$1 AND organization_id=$2 FOR UPDATE',[req.params.id,org(req)]);if(!o.rowCount)throw fail(404,'Order not found');if(['cancelled','refunded'].includes(o.rows[0].status))throw fail(409,'Cannot take payment on a '+o.rows[0].status+' order');if(amount>Number(o.rows[0].balance_due))throw fail(409,'Payment exceeds balance due');const x=await db.query('INSERT INTO payments(organization_id,order_id,amount,currency,method,reference,received_by,notes) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *',[org(req),req.params.id,amount,o.rows[0].currency,b.method,b.reference||null,req.user.id,b.notes||null]);const paid=Number(o.rows[0].amount_paid)+amount,balance=Number((Number(o.rows[0].total)-paid).toFixed(2));await db.query("UPDATE orders SET amount_paid=$1,balance_due=$2,status=CASE WHEN $2::numeric=0 AND status='pending' THEN 'confirmed' ELSE status END WHERE id=$3",[paid,balance,req.params.id]);await audit(db,req,'payment.received','payment',x.rows[0].id,{amount});return x.rows[0];});res.status(201).json({success:true,data:p});}));
+router.post('/orders/:id/payments',allow('owner','admin','manager','accountant'),asyncRoute(async(req,res)=>{
+ const b=req.body||{},amount=r2(Number(b.amount));
+ if(!Number.isFinite(amount)||amount<=0||!['cash','bank_transfer','mobile_money','card','other'].includes(b.method))throw fail(400,'Valid amount and payment method required');
+ if(b.reference!==undefined&&String(b.reference).length>160)throw fail(400,'Payment reference is too long');
+ const p=await tx(async db=>{
+  const o=await db.query('SELECT * FROM orders WHERE id=$1 AND organization_id=$2 FOR UPDATE',[req.params.id,org(req)]);
+  if(!o.rowCount)throw fail(404,'Order not found');
+  if(['cancelled','refunded'].includes(o.rows[0].status))throw fail(409,'Cannot take payment on a '+o.rows[0].status+' order');
+  const balanceBefore=r2(Number(o.rows[0].total)-Number(o.rows[0].amount_paid));
+  if(amount>balanceBefore)throw fail(409,'Payment exceeds balance due');
+  const x=await db.query('INSERT INTO payments(organization_id,order_id,amount,currency,method,reference,received_by,notes) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *',[org(req),req.params.id,amount,o.rows[0].currency,b.method,b.reference?String(b.reference).trim():null,req.user.id,b.notes||null]);
+  const paid=r2(Number(o.rows[0].amount_paid)+amount),balance=r2(Number(o.rows[0].total)-paid);
+  await db.query("UPDATE orders SET amount_paid=$1,balance_due=$2,status=CASE WHEN $2::numeric=0 AND status='pending' THEN 'confirmed' ELSE status END WHERE id=$3",[paid,balance,req.params.id]);
+  if(balance===0)await db.query("UPDATE invoices SET status='paid' WHERE order_id=$1 AND organization_id=$2 AND status IN ('draft','issued')",[req.params.id,org(req)]);
+  await audit(db,req,'payment.received','payment',x.rows[0].id,{amount,currency:o.rows[0].currency,balanceDue:balance});
+  return x.rows[0];
+ });
+ res.status(201).json({success:true,data:p});
+}));
 router.post('/orders/:id/bookings',asyncRoute(async(req,res)=>{
  const b=req.body||{};
  if(!['flight','hotel','transfer','visa','tour','other'].includes(b.serviceType))throw fail(400,'Valid serviceType required');
@@ -341,7 +372,23 @@ router.patch('/team/:id/status',allow('owner','admin'),asyncRoute(async(req,res)
 router.get('/team',allow('owner','admin','manager'),asyncRoute(async(req,res)=>{const q=await pool.query('SELECT id,full_name,email,role,active,created_at FROM users WHERE organization_id=$1 ORDER BY created_at',[org(req)]);res.json({success:true,data:q.rows});}));
 router.post('/team',allow('owner','admin'),asyncRoute(async(req,res)=>{const b=req.body||{};if(!b.fullName||!emailOK(b.email)||typeof b.password!=='string'||b.password.length<12||!['admin','manager','agent','accountant'].includes(b.role))throw fail(400,'Full name, valid email, password (12+ chars) and valid role required');if(req.user.role!=='owner'&&b.role==='admin')throw fail(403,'Seul le propriétaire peut créer un administrateur.');const hash=await bcrypt.hash(b.password,12);const q=await pool.query('INSERT INTO users(organization_id,full_name,email,password_hash,role) VALUES($1,$2,$3,$4,$5) RETURNING id,full_name,email,role,active,created_at',[org(req),b.fullName,b.email.toLowerCase(),hash,b.role]);await audit(pool,req,'team_member.created','user',q.rows[0].id,{role:b.role});res.status(201).json({success:true,data:q.rows[0]});}));
 router.get('/invoices',asyncRoute(async(req,res)=>{const q=await pool.query('SELECT i.*,o.order_number,c.first_name,c.last_name FROM invoices i JOIN orders o ON o.id=i.order_id JOIN customers c ON c.id=o.customer_id WHERE i.organization_id=$1 ORDER BY i.issued_at DESC LIMIT 100',[org(req)]);res.json({success:true,data:q.rows});}));
-router.post('/orders/:id/invoices',allow('owner','admin','manager','accountant'),asyncRoute(async(req,res)=>{const b=req.body||{};const q=await pool.query('SELECT * FROM orders WHERE id=$1 AND organization_id=$2',[req.params.id,org(req)]);if(!q.rowCount)throw fail(404,'Order not found');const number=await nextNumber(pool,org(req),'invoice','F');const invoice=await pool.query("INSERT INTO invoices(organization_id,order_id,invoice_number,status,currency,total,due_date) VALUES($1,$2,$3,'issued',$4,$5,$6) RETURNING *",[org(req),req.params.id,number,q.rows[0].currency,q.rows[0].total,b.dueDate||null]);await audit(pool,req,'invoice.issued','invoice',invoice.rows[0].id);res.status(201).json({success:true,data:invoice.rows[0]});}));
+router.post('/orders/:id/invoices',allow('owner','admin','manager','accountant'),asyncRoute(async(req,res)=>{
+ const b=req.body||{};
+ if(b.dueDate&&!dateOK(b.dueDate))throw fail(400,'Invalid invoice due date');
+ const result=await tx(async db=>{
+  const q=await db.query('SELECT * FROM orders WHERE id=$1 AND organization_id=$2 FOR UPDATE',[req.params.id,org(req)]);
+  if(!q.rowCount)throw fail(404,'Order not found');
+  if(['cancelled','refunded'].includes(q.rows[0].status))throw fail(409,'Cannot issue an invoice for a '+q.rows[0].status+' order');
+  const existing=await db.query("SELECT * FROM invoices WHERE order_id=$1 AND organization_id=$2 AND status<>'void' ORDER BY issued_at DESC LIMIT 1",[req.params.id,org(req)]);
+  if(existing.rowCount)return {invoice:existing.rows[0],created:false};
+  const number=await nextNumber(db,org(req),'invoice','F');
+  const status=Number(q.rows[0].balance_due)===0?'paid':'issued';
+  const invoice=await db.query('INSERT INTO invoices(organization_id,order_id,invoice_number,status,currency,total,due_date) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *',[org(req),req.params.id,number,status,q.rows[0].currency,q.rows[0].total,b.dueDate||null]);
+  await audit(db,req,'invoice.issued','invoice',invoice.rows[0].id,{status,total:invoice.rows[0].total});
+  return {invoice:invoice.rows[0],created:true};
+ });
+ res.status(result.created?201:200).json({success:true,data:result.invoice,created:result.created});
+}));
 router.patch('/orders/:id/status',allow('owner','admin','manager'),asyncRoute(async(req,res)=>{const allowed=['pending','confirmed','in_progress','completed','cancelled','refunded'];if(!allowed.includes(req.body?.status))throw fail(400,'Invalid order status');const q=await pool.query('UPDATE orders SET status=$1 WHERE id=$2 AND organization_id=$3 RETURNING *',[req.body.status,req.params.id,org(req)]);if(!q.rowCount)throw fail(404,'Order not found');await audit(pool,req,'order.status_changed','order',req.params.id,{status:req.body.status});res.json({success:true,data:q.rows[0]});}));
 
 router.post('/integrations/liteapi/hotels/search',asyncRoute(async(req,res)=>{const b=req.body||{};if(!dateOK(b.checkin)||!dateOK(b.checkout)||b.checkout<=b.checkin)throw fail(400,'Valid checkin and checkout required');if(!b.placeId&&!(b.cityName&&b.countryCode)&&!Array.isArray(b.hotelIds))throw fail(400,'placeId, cityName+countryCode or hotelIds required');const payload={checkin:b.checkin,checkout:b.checkout,currency:(b.currency||'USD').toUpperCase(),guestNationality:(b.guestNationality||'CD').toUpperCase(),occupancies:Array.isArray(b.occupancies)&&b.occupancies.length?b.occupancies:[{adults:1}],roomMapping:true,maxRatesPerHotel:Math.min(10,Math.max(1,Number(b.maxRatesPerHotel)||3)),includeHotelData:true,timeout:25};for(const k of ['placeId','cityName','countryCode','hotelIds','limit','offset'])if(b[k]!==undefined)payload[k]=b[k];const d=await lite('hotels/rates',payload);const rates=Array.isArray(d.data)?d.data:[];const hotelRows=Array.isArray(d.hotels)?d.hotels:[];const infoById=new Map(hotelRows.map(h=>[String(h.id||h.hotelId),h]));const hotels=rates.map(entry=>{const id=String(entry.hotelId||entry.id||entry.hotel?.hotelId||'');const info=infoById.get(id)||entry.hotel||{};const room=(entry.roomTypes||[]).find(r=>Array.isArray(r.rates)&&r.rates.length)||entry.roomTypes?.[0]||{};const rate=room.rates?.[0]||{};const total=rate.retailRate?.total?.[0]||{};return{id:id||crypto.randomUUID(),hotelId:id,name:info.name||entry.name||'Hôtel',address:info.address||'',city:info.city||'',country:info.country||'',main_photo:info.main_photo||info.mainPhoto||info.thumbnail||'',rating:Number(info.rating||0),reviewCount:Number(info.reviewCount||info.review_count||0),starRating:Number(info.stars??info.starRating??entry.stars??entry.starRating??0),price:Number(total.amount||0),currency:total.currency||payload.currency,roomName:room.name||rate.name||'Chambre disponible',offerId:room.offerId||entry.offerId||null,refundable:rate.cancellationPolicies?.refundableTag==='RFN',boardName:rate.boardName||'Conditions fournisseur',nights:Math.max(1,(Date.parse(b.checkout)-Date.parse(b.checkin))/86400000),rate:rate,latitude:Number(info.latitude??info.location?.latitude??info.lat)||null,longitude:Number(info.longitude??info.location?.longitude??info.lng??info.lon)||null,offers:(entry.roomTypes||[]).slice(0,8).map(rt=>{const r=rt.rates?.[0]||{};const t=r.retailRate?.total?.[0]||{};const cp=r.cancellationPolicies||{};return{offerId:rt.offerId,name:r.name||'Chambre',boardName:r.boardName||'',price:Number(t.amount||0),currency:t.currency||payload.currency,refundable:cp.refundableTag==='RFN',cancelBefore:(cp.cancelPolicyInfos||[])[0]?.cancelTime||null,maxOccupancy:r.maxOccupancy||null};}).filter(o=>o.price>0)};}).filter(h=>h.price>0).sort((a,b)=>a.price-b.price);await audit(pool,req,'provider.search','liteapi_hotels',null,{checkin:b.checkin,checkout:b.checkout,resultCount:hotels.length});res.json({success:true,provider:'liteapi',data:hotels,total:hotels.length,currency:payload.currency,meta:{guestLevel:d.guestLevel??null}});}));
