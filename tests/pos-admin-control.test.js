@@ -43,6 +43,7 @@ test('audit endpoint does not return raw metadata', () => {
 
 test('role definitions and role changes are protected', () => {
   assert.match(route('get', '/roles'), /allow\('owner','admin'\)/);
+  assert.match(route('post', '/team'), /req\.user\.role!=='owner'&&b\.role==='admin'/);
   const source = route('patch', '/team/:id/role');
   assert.match(source, /allow\('owner','admin'\)/);
   assert.match(source, /req\.params\.id===req\.user\.id/);
