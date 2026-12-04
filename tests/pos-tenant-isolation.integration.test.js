@@ -72,7 +72,11 @@ test('POS API enforces tenant isolation, role permissions and session revocation
     const customerB = customers.rows.find(row => row.organization_id === orgB);
     const secret = process.env.POS_JWT_SECRET;
     const tokenFor = user => jwt.sign(
-      { sub: user.id, organizationId: user.organization_id, tokenVersion: 0 },
+      {
+        sub: user.id,
+        organizationId: user.organization_id,
+        tokenVersion: Number(user.token_version || 0)
+      },
       secret,
       { expiresIn: '5m', issuer: 'luvia-pos' }
     );
