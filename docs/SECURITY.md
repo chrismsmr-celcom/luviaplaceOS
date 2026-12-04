@@ -79,7 +79,7 @@ A local POS payment record is an accounting record; it is not proof that a card/
 
 ## 6. Audit and sensitive data
 
-The agency audit endpoint is restricted to owner/admin roles and always scopes records by the authenticated organization. The operational overview is limited to the current agency and is available to owner/admin/manager roles. Audit metadata must never contain credentials or unnecessary identity data.
+The agency audit endpoint is restricted to owner/admin roles and always scopes records by the authenticated organization. The operational overview is limited to the current agency and is available to owner/admin/manager roles. Raw audit metadata is deliberately excluded from the administrative API response; audit metadata must never contain credentials or unnecessary identity data.
 
 The POS writes audit events for important operations. Review access to audit data and avoid putting passwords, bearer tokens, reset tokens, full payment credentials or unnecessary passport data in logs or audit metadata.
 
