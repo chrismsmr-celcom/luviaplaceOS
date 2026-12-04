@@ -35,6 +35,12 @@ test('audit log is restricted and tenant scoped', () => {
   assert.match(source, /LIMIT \$6/);
 });
 
+// Audit payloads must not expose arbitrary metadata that could contain sensitive values.
+test('audit endpoint does not return raw metadata', () => {
+  const source = route('get', '/audit-logs');
+  assert.doesNotMatch(source, /a\\.metadata/);
+});
+
 test('role definitions and role changes are protected', () => {
   assert.match(route('get', '/roles'), /allow\('owner','admin'\)/);
   const source = route('patch', '/team/:id/role');
