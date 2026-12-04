@@ -35,6 +35,8 @@ The API is authoritative. Hiding navigation items in the browser is only a usabi
 
 ## Data and security
 
+The activity-log endpoint intentionally returns action, entity, actor label, entity reference and timestamp only. It does not return the raw `audit_logs.metadata` JSON payload to the browser.
+
 No new database table or migration is required. The module reuses `users`, `orders`, `quotes`, `bookings`, `customers` and `audit_logs`. All queries filter by the authenticated organization. Role/status changes increment the target user's token version; deactivation is enforced by the existing authentication middleware on the next request.
 
 ## Validation
