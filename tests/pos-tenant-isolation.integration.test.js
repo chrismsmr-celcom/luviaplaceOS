@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const databaseUrl = process.env.POS_TEST_DATABASE_URL;
 const explicitlyAllowed = process.env.POS_TEST_ALLOW_DATABASE_WRITES === '1';
 
-test('POS API prevents cross-agency customer, order and payment access', {
+test('POS API enforces tenant isolation, role permissions and session revocation over HTTP', {
   skip: !databaseUrl || !explicitlyAllowed
     ? 'Set POS_TEST_DATABASE_URL and POS_TEST_ALLOW_DATABASE_WRITES=1 for an isolated test database.'
     : false
@@ -158,6 +158,56 @@ test('POS API prevents cross-agency customer, order and payment access', {
       body: JSON.stringify({})
     });
     assert.equal(agentInvoiceAccess.status, 403);
+
+    // An agent cannot create an administrator, even inside their own agency.
+    const agentAdminCreation = await request('/team', tokenAgentA, {
+      method: 'POST',
+      body: JSON.stringify({
+        fullName: 'Unauthorized Admin',
+        email: 'unauthorized-admin-' + Date.now() + '@example.test',
+        password: 'integration-password-123',
+        role: 'admin'
+      })
+    });
+    assert.equal(agentAdminCreation.status, 403);
+
+    // Role changes must invalidate the member's previously issued JWT.
+    const changeAgentRole = await request('/team/' + agentA.id + '/role', tokenA, {
+      method: 'PATCH',
+      body: JSON.stringify({ role: 'accountant' })
+    });
+    assert.equal(changeAgentRole.status, 200);
+    assert.equal(changeAgentRole.body.data.role, 'accountant');
+
+    const staleAgentSession = await request('/customers', tokenAgentA);
+    assert.equal(staleAgentSession.status, 401);
+
+    const accountantA = { ...agentA, role: 'accountant', token_version: 1 };
+    const tokenAccountantA = tokenFor(accountantA);
+    const accountantTeamAccess = await request('/team', tokenAccountantA);
+    assert.equal(accountantTeamAccess.status, 403);
+    const accountantInvoiceAccess = await request('/orders/' + orderAId + '/invoices', tokenAccountantA, {
+      method: 'POST',
+      body: JSON.stringify({})
+    });
+    assert.equal(accountantInvoiceAccess.status, 201);
+
+    // Deactivation also revokes an already issued session immediately.
+    const deactivateAgent = await request('/team/' + agentA.id + '/status', tokenA, {
+      method: 'PATCH',
+      body: JSON.stringify({ active: false })
+    });
+    assert.equal(deactivateAgent.status, 200);
+    assert.equal(deactivateAgent.body.data.active, false);
+    const inactiveAgentSession = await request('/customers', tokenAccountantA);
+    assert.equal(inactiveAgentSession.status, 401);
+
+    // An owner cannot change a member belonging to another agency.
+    const changeForeignRole = await request('/team/' + userB.id + '/role', tokenA, {
+      method: 'PATCH',
+      body: JSON.stringify({ role: 'manager' })
+    });
+    assert.equal(changeForeignRole.status, 404);
 
     // A foreign order or supplier cannot be used to create a booking.
     const foreignBooking = await request('/orders/' + orderId + '/bookings', tokenA, {
