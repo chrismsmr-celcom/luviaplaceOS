@@ -60,7 +60,7 @@ Cover at least:
 - Orders and order items
 - Payments and invoices
 - Bookings
-- Team membership and audit records
+- Team membership, role changes, account deactivation and audit records
 
 Expected result: the API must not disclose or modify the other agency's data. Depending on the endpoint, a denied cross-tenant lookup should normally return `404` (record not found within the current tenant) or `403` (permission denied).
 
@@ -72,6 +72,10 @@ Also verify:
 - Finance and team routes reject roles outside their allow-list.
 - Composite foreign keys reject cross-organization references.
 - Valid same-organization workflows still work end-to-end.
+
+## Operational control regression checks
+
+`tests/pos-admin-control.test.js` checks that the administrative overview, role administration and audit routes are present, apply server-side role checks, and scope queries to the authenticated organization. It also checks that role/status changes invalidate existing sessions and prevent self-lockout. These source-level tests are not a substitute for HTTP integration tests against a disposable PostgreSQL database.
 
 ## Database migration checks
 
