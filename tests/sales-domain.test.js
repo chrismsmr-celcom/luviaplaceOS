@@ -146,7 +146,7 @@ test('quote lifecycle requires sending before acceptance and blocks expired quot
 test('invoice issuance is serialized per order and reuses an existing active invoice', () => {
   assert.match(posSource, /SELECT \* FROM orders WHERE id=\$1 AND organization_id=\$2 FOR UPDATE/);
   assert.match(posSource, /SELECT \* FROM invoices WHERE order_id=\$1 AND organization_id=\$2 AND status<>'void'/);
-  assert.match(posSource, /created:existing\.rows\[0\],created:false/);
+  assert.match(posSource, /invoice:existing\.rows\[0\],created:false/);
 });
 
 test('fully paid orders automatically mark active invoices as paid', () => {
